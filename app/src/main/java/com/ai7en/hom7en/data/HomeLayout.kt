@@ -93,6 +93,7 @@ data class HomeLayout(val items: List<HomeItem>, val dock: List<String>) {
         if (items.any { it is FolderItem && it.id == draggedKey }) return this
         val target = items.firstOrNull { it.id == targetId } ?: return this
         val merged: HomeItem = when (target) {
+            EmptyItem -> return this
             is AppItem -> FolderItem(folderId, name, listOf(target.key, draggedKey))
             is FolderItem -> target.copy(keys = (target.keys + draggedKey).distinct())
         }
