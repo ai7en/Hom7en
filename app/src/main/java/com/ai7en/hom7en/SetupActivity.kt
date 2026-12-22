@@ -31,6 +31,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai7en.hom7en.data.HomeStyle
 import com.ai7en.hom7en.data.SettingsRepository
 import com.ai7en.hom7en.data.isDefaultHome
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import com.ai7en.hom7en.ui.components.PillButton
+import com.ai7en.hom7en.ui.components.StylePanel
 import com.ai7en.hom7en.ui.RoleCard
 import com.ai7en.hom7en.ui.StylePicker
 import com.ai7en.hom7en.ui.theme.Hom7enTheme
@@ -70,6 +76,23 @@ class SetupActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StylePicker(style, { picked -> scope.launch { repo.setStyle(picked) } })
+                    val hidden by repo.hiddenKeys.collectAsStateWithLifecycle(emptySet())
+                    val appsState by (application as Hom7enApp).apps.state.collectAsStateWithLifecycle()
+                    val hiddenApps = appsState.apps.filter { it.key in hidden }
+                    if (hiddenApps.isNotEmpty()) {
+                        StylePanel(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(R.string.hidden_title), fontWeight = FontWeight.Medium)
+                                hiddenApps.forEach { app ->
+                                    PillButton(
+                                        stringResource(R.string.unhide) + ": " + app.label,
+                                        { scope.launch { repo.setHiddenKeys(hidden - app.key) } },
+                                        Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
                     RoleCard(
                         held = held,
                         skipped = skipped,

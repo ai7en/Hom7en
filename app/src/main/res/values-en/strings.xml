@@ -19,4 +19,11 @@
     <string name="role_show_again">Offer hidden. Show again</string>
     <string name="all_apps">All apps</string>
     <string name="search_apps">Search apps</string>
+    <string name="menu_info">App info</string>
+    <string name="menu_uninstall">Uninstall</string>
+    <string name="menu_hide">Hide</string>
+    <string name="menu_add_home">Add to home screen</string>
+    <string name="menu_remove_home">Remove from home screen</string>
+    <string name="hidden_title">Hidden apps</string>
+    <string name="unhide">Show</string>
 </resources>

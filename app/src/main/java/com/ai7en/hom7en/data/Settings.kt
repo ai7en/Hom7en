@@ -13,6 +13,7 @@ enum class HomeStyle { SoftGlass, Relief, LiquidGlass }
 private val Context.dataStore by preferencesDataStore("hom7en_settings")
 private val STYLE_KEY = stringPreferencesKey("style")
 private val HOME_KEYS = stringPreferencesKey("home_keys")
+private val HIDDEN_KEYS = stringPreferencesKey("hidden_keys")
 private val ROLE_SKIPPED_KEY = booleanPreferencesKey("role_skipped")
 
 class SettingsRepository(private val context: Context) {
@@ -38,5 +39,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHomeKeys(keys: List<String>) {
         context.dataStore.edit { it[HOME_KEYS] = keys.joinToString("\n") }
+    }
+
+    /** Скрытые приложения: пропадают из панели, поиска, дока и рабочего стола; возвращаются в настройках. */
+    val hiddenKeys: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        prefs[HIDDEN_KEYS]?.split('\n')?.filter { it.isNotEmpty() }?.toSet() ?: emptySet()
+    }
+
+    suspend fun setHiddenKeys(keys: Set<String>) {
+        context.dataStore.edit { it[HIDDEN_KEYS] = keys.joinToString("\n") }
     }
 }

@@ -9,7 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -60,7 +64,8 @@ private fun letterOf(label: String): Char {
 
 /** Панель приложений: поиск по названию и алфавитная полоса. Блюр за панелью — отдельным шагом. */
 @Composable
-fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, modifier: Modifier = Modifier) {
+fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, modifier: Modifier = Modifier) {
+    val closeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
     val t = LocalSurface.current
     var query by rememberSaveable { mutableStateOf("") }
     val filtered = remember(apps, query) {
@@ -84,7 +89,25 @@ fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, mo
             .imePadding()
             .padding(horizontal = 12.dp),
     ) {
-        StylePanel(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), corner = 28.dp, reliefInset = 4.dp, reliefDepth = 4.dp) {
+        // Ручка: протянуть вниз — закрыть панель.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .pointerInput(Unit) {
+                    var total = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { total = 0f },
+                        onVerticalDrag = { _, dy -> total += dy },
+                        onDragEnd = { if (total > closeThresholdPx) onClose() },
+                    )
+                }
+                .clearAndSetSemantics { },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(width = 40.dp, height = 4.dp).background(t.content.copy(alpha = 0.5f), CircleShape))
+        }
+        StylePanel(Modifier.fillMaxWidth().padding(bottom = 8.dp), corner = 28.dp, reliefInset = 4.dp, reliefDepth = 4.dp) {
             BasicTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -114,7 +137,7 @@ fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, mo
             ) {
                 items(filtered, key = { it.key }, contentType = { "app" }) { app ->
                     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose)
+                        AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onLongClick = onLongPress)
                     }
                 }
             }

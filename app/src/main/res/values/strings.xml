@@ -19,4 +19,11 @@
     <string name="role_show_again">Предложение скрыто. Показать снова</string>
     <string name="all_apps">Все приложения</string>
     <string name="search_apps">Поиск приложений</string>
+    <string name="menu_info">Свойства приложения</string>
+    <string name="menu_uninstall">Удалить</string>
+    <string name="menu_hide">Скрыть</string>
+    <string name="menu_add_home">Добавить на рабочий стол</string>
+    <string name="menu_remove_home">Убрать с рабочего стола</string>
+    <string name="hidden_title">Скрытые приложения</string>
+    <string name="unhide">Показать</string>
 </resources>

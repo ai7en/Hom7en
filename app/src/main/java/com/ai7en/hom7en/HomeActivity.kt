@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai7en.hom7en.data.HomeStyle
@@ -28,11 +30,18 @@ class HomeActivity : ComponentActivity() {
         setContent {
             val style by settings.style.collectAsStateWithLifecycle(HomeStyle.SoftGlass)
             val homeKeys by settings.homeKeys.collectAsStateWithLifecycle(null)
+            val hidden by settings.hiddenKeys.collectAsStateWithLifecycle(emptySet())
+            val scope = rememberCoroutineScope()
             // Пока Hom7en главный, «Назад» ничего не закрывает; в режиме пробы — закрывает как обычное окно.
             BackHandler(enabled = isDefaultHome()) { }
             Hom7enTheme(style) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    HomeScreen(apps, homeKeys, onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java)) })
+                    HomeScreen(
+                        apps, homeKeys, hidden,
+                        onSetHomeKeys = { keys -> scope.launch { settings.setHomeKeys(keys) } },
+                        onHide = { key -> scope.launch { settings.setHiddenKeys(hidden + key) } },
+                        onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java)) },
+                    )
                 }
             }
         }
