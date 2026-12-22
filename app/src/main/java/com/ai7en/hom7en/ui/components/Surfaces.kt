@@ -42,6 +42,8 @@ fun Modifier.reliefRaised(corner: Dp, light: Int, dark: Int, base: Int, depth: D
 fun StylePanel(
     modifier: Modifier = Modifier,
     corner: Dp = 28.dp,
+    reliefInset: Dp = 8.dp,
+    reliefDepth: Dp = 6.dp,
     content: @Composable () -> Unit,
 ) {
     val t = LocalSurface.current
@@ -49,7 +51,7 @@ fun StylePanel(
     val styled = when (t.style) {
         HomeStyle.Relief ->
             // Внутренний отступ нужен, чтобы тени не обрезались родителем с clip.
-            Modifier.padding(8.dp).reliefRaised(corner, t.shadowLight.toArgb(), t.shadowDark.toArgb(), t.base.toArgb())
+            Modifier.padding(reliefInset).reliefRaised(corner, t.shadowLight.toArgb(), t.shadowDark.toArgb(), t.base.toArgb(), reliefDepth)
         else -> Modifier.clip(shape).background(t.fill, shape).border(1.dp, t.stroke, shape)
     }
     Box(modifier.then(styled)) { content() }
