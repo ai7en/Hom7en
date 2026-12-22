@@ -1,5 +1,6 @@
 package com.ai7en.hom7en.ui
 
+import android.os.Build
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -170,11 +171,12 @@ fun IconSettings(display: DisplaySettings, repo: AppRepository, onChange: ((Disp
             SizeSlider(display, onChange)
             Group(
                 stringResource(R.string.mode_title),
-                listOf(
+                listOfNotNull(
                     Option(stringResource(R.string.mode_system), display.mode == IconMode.System) { onChange { it.copy(mode = IconMode.System) } },
                     Option(stringResource(R.string.mode_adaptive), display.mode == IconMode.Adaptive) { onChange { it.copy(mode = IconMode.Adaptive) } },
+                    if (Build.VERSION.SDK_INT >= 33) Option(stringResource(R.string.mode_themed), display.mode == IconMode.Themed) { onChange { it.copy(mode = IconMode.Themed) } } else null,
                 ),
-                hint = stringResource(R.string.mode_hint),
+                hint = stringResource(R.string.mode_hint) + if (Build.VERSION.SDK_INT >= 33) " " + stringResource(R.string.mode_themed_hint) else "",
             )
             Group(
                 stringResource(R.string.tile_title),

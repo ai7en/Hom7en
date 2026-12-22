@@ -63,4 +63,6 @@
     <string name="sec_default">Default home app</string>
     <string name="back">Back</string>
     <string name="none">none</string>
+    <string name="mode_themed">Themed (Android 13+)</string>
+    <string name="mode_themed_hint">Themed mode uses the app's monochrome layer; apps without one fall back to adaptive.</string>
 </resources>

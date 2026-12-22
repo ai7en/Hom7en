@@ -11,6 +11,8 @@ import android.os.UserHandle
 import android.provider.MediaStore
 import android.util.LruCache
 import android.graphics.Bitmap
+import android.graphics.PorterDuffColorFilter
+import android.os.Build
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
@@ -55,6 +57,9 @@ data class AppsState(val apps: List<AppEntry> = emptyList(), val dock: List<AppE
  * Список приложений через LauncherApps; обновляется по колбэку установки/удаления, без опроса.
  * Значки грузятся лениво и кэшируются в памяти.
  */
+private const val THEMED_PLATE = 0xFF2B2F3A.toInt()
+private const val THEMED_GLYPH = 0xFFE8EAF6.toInt()
+
 class AppRepository(private val context: Context) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -129,11 +134,31 @@ class AppRepository(private val context: Context) {
                 when (spec.mode) {
                     IconMode.System -> RenderedIcon(drawable.toBitmap(px, px).asImageBitmap(), IconKind.Glyph)
                     IconMode.Adaptive -> RenderedIcon(renderAdaptive(drawable, spec.shape, px).asImageBitmap(), IconKind.Masked)
+                    IconMode.Themed -> RenderedIcon(renderThemed(drawable, spec.shape, px).asImageBitmap(), IconKind.Masked)
                 }
             }
             rendered.put(cacheKey, result)
             result
         }
+    }
+
+    /**
+     * Тематический значок: одноцветный слой приложения (Android 13+) поверх однотонной плашки.
+     * Цвета фиксированные, контраст около 12:1. Приложения без такого слоя рисуются как адаптивные.
+     */
+    private fun renderThemed(drawable: Drawable, shape: IconShape, px: Int): Bitmap {
+        val mono = if (Build.VERSION.SDK_INT >= 33 && drawable is AdaptiveIconDrawable) drawable.monochrome else null
+        if (mono == null) return renderAdaptive(drawable, shape, px)
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(THEMED_PLATE)
+        val pad = (px * 0.25f).toInt()
+        mono.mutate().apply {
+            colorFilter = PorterDuffColorFilter(THEMED_GLYPH, PorterDuff.Mode.SRC_IN)
+            setBounds(-pad, -pad, px + pad, px + pad)
+            draw(canvas)
+        }
+        return maskTo(out, shape, px)
     }
 
     /** Слои адаптивного значка рисуются под выбранную форму; обычный значок кладётся на светлую подложку. */
@@ -151,7 +176,12 @@ class AppRepository(private val context: Context) {
             drawable.setBounds(inset, inset, px - inset, px - inset)
             drawable.draw(canvas)
         }
-        // Маска с мягким краем: clipPath на программном Canvas даёт «лесенку».
+        return maskTo(out, shape, px)
+    }
+
+    /** Маска с мягким краем: clipPath на программном Canvas даёт «лесенку». */
+    private fun maskTo(out: Bitmap, shape: IconShape, px: Int): Bitmap {
+        val canvas = Canvas(out)
         val mask = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val outline = shape.shape().createOutline(Size(px.toFloat(), px.toFloat()), LayoutDirection.Ltr, Density(density))
         Canvas(mask).drawPath(outline.toPath().asAndroidPath(), Paint(Paint.ANTI_ALIAS_FLAG))

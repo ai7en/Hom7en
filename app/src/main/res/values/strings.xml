@@ -63,4 +63,6 @@
     <string name="sec_default">Рабочий стол по умолчанию</string>
     <string name="back">Назад</string>
     <string name="none">нет</string>
+    <string name="mode_themed">Одноцветный (Android 13+)</string>
+    <string name="mode_themed_hint">Одноцветный режим берёт монохромный слой приложения; у приложений без него значок рисуется адаптивным.</string>
 </resources>
