@@ -14,4 +14,7 @@
     <string name="role_make_default">Сделать главным</string>
     <string name="role_restore">Вернуть прежний рабочий стол</string>
     <string name="role_restore_hint">Откроются системные настройки: выберите там прежний рабочий стол. Если Hom7en завис — Настройки → Приложения → Приложения по умолчанию → Главный экран.</string>
+    <string name="role_try">Попробовать без назначения</string>
+    <string name="role_skip">Не сейчас</string>
+    <string name="role_show_again">Предложение скрыто. Показать снова</string>
 </resources>

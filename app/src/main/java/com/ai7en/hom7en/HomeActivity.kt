@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai7en.hom7en.data.HomeStyle
 import com.ai7en.hom7en.data.SettingsRepository
+import com.ai7en.hom7en.data.isDefaultHome
 import com.ai7en.hom7en.ui.components.PillButton
 import com.ai7en.hom7en.ui.components.StylePanel
 import com.ai7en.hom7en.ui.theme.Hom7enTheme
@@ -34,8 +35,8 @@ class HomeActivity : ComponentActivity() {
         val repo = SettingsRepository(applicationContext)
         setContent {
             val style by repo.style.collectAsStateWithLifecycle(HomeStyle.SoftGlass)
-            // «Назад» на рабочем столе ничего не закрывает.
-            BackHandler(enabled = true) { }
+            // Пока Hom7en главный, «Назад» ничего не закрывает; в режиме пробы — закрывает как обычное окно.
+            BackHandler(enabled = isDefaultHome()) { }
             Hom7enTheme(style) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
                     Column(

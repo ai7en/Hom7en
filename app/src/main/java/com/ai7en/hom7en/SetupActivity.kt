@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai7en.hom7en.data.HomeStyle
 import com.ai7en.hom7en.data.SettingsRepository
+import com.ai7en.hom7en.data.isDefaultHome
 import com.ai7en.hom7en.ui.RoleCard
 import com.ai7en.hom7en.ui.StylePicker
 import com.ai7en.hom7en.ui.theme.Hom7enTheme
@@ -37,12 +38,7 @@ import kotlinx.coroutines.launch
 
 class SetupActivity : ComponentActivity() {
 
-    private fun isHomeRoleHeld(): Boolean = if (Build.VERSION.SDK_INT >= 29) {
-        getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
-    } else {
-        packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)
-            ?.activityInfo?.packageName == packageName
-    }
+    private fun isHomeRoleHeld(): Boolean = isDefaultHome()
 
     private var held by mutableStateOf(false)
 
@@ -57,6 +53,7 @@ class SetupActivity : ComponentActivity() {
         val repo = SettingsRepository(applicationContext)
         setContent {
             val style by repo.style.collectAsStateWithLifecycle(HomeStyle.SoftGlass)
+            val skipped by repo.roleSkipped.collectAsStateWithLifecycle(false)
             val scope = rememberCoroutineScope()
             val roleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                 held = isHomeRoleHeld()
@@ -75,6 +72,10 @@ class SetupActivity : ComponentActivity() {
                     StylePicker(style, { picked -> scope.launch { repo.setStyle(picked) } })
                     RoleCard(
                         held = held,
+                        skipped = skipped,
+                        onTry = { startActivity(Intent(this@SetupActivity, HomeActivity::class.java)) },
+                        onSkip = { scope.launch { repo.setRoleSkipped(true) } },
+                        onUnskip = { scope.launch { repo.setRoleSkipped(false) } },
                         onMakeDefault = {
                             if (Build.VERSION.SDK_INT >= 29) {
                                 val rm = getSystemService(RoleManager::class.java)

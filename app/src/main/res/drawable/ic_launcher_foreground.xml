@@ -2,6 +2,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M30,54 L54,32 L78,54 L78,76 Q78,80 74,80 L34,80 Q30,80 30,76 Z" />
+    <!-- Четыре скруглённые плитки 2x2 — мотив сетки рабочего стола. Всё в безопасной зоне 66dp. -->
+    <path android:fillColor="#B3FFFFFF"
+        android:pathData="M33,26 H45 Q50,26 50,31 V45 Q50,50 45,50 H31 Q26,50 26,45 V31 Q26,26 31,26 Z" />
+    <path android:fillColor="#B3FFFFFF"
+        android:pathData="M65,26 H77 Q82,26 82,31 V45 Q82,50 77,50 H63 Q58,50 58,45 V31 Q58,26 63,26 Z" />
+    <path android:fillColor="#B3FFFFFF"
+        android:pathData="M33,58 H45 Q50,58 50,63 V77 Q50,82 45,82 H31 Q26,82 26,77 V63 Q26,58 31,58 Z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M65,58 H77 Q82,58 82,63 V77 Q82,82 77,82 H63 Q58,82 58,77 V63 Q58,58 63,58 Z" />
 </vector>
