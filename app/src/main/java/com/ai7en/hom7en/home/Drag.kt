@@ -71,6 +71,7 @@ internal fun resolveDrop(
     visible: List<HomeItem>,
     page: Int,
     dockCount: Int,
+    pageSize: Int,
 ): DropTarget? {
     drag.dockPanel?.let { r ->
         if (r.contains(p)) {
@@ -88,7 +89,7 @@ internal fun resolveDrop(
         else DropTarget.Insert(item.id, after = p.x > r.center.x)
     }
     drag.pagerRect?.let { r ->
-        if (r.contains(p)) return DropTarget.Insert(visible.getOrNull((page + 1) * PAGE_SIZE)?.id, after = false)
+        if (r.contains(p)) return DropTarget.Insert(visible.getOrNull((page + 1) * pageSize)?.id, after = false)
     }
     return null
 }

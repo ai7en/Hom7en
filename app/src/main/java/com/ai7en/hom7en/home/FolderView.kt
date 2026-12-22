@@ -75,14 +75,14 @@ internal fun FolderView(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     )
                     Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                        entries.chunked(COLUMNS).forEach { row ->
+                        entries.chunked(FOLDER_COLUMNS).forEach { row ->
                             Row(Modifier.fillMaxWidth()) {
                                 row.forEach { app ->
                                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                         AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onMenu = onMenu)
                                     }
                                 }
-                                repeat(COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                                repeat(FOLDER_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                             }
                         }
                     }

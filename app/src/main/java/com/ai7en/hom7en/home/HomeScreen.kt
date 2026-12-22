@@ -56,6 +56,7 @@ import com.ai7en.hom7en.R
 import com.ai7en.hom7en.data.AppEntry
 import com.ai7en.hom7en.data.AppItem
 import com.ai7en.hom7en.data.AppRepository
+import com.ai7en.hom7en.data.DisplaySettings
 import com.ai7en.hom7en.data.DragSource
 import com.ai7en.hom7en.data.DropTarget
 import com.ai7en.hom7en.data.FolderItem
@@ -66,9 +67,7 @@ import com.ai7en.hom7en.ui.components.StylePanel
 import java.util.UUID
 import kotlin.math.roundToInt
 
-internal const val COLUMNS = 4
-internal const val ROWS = 5
-internal const val PAGE_SIZE = COLUMNS * ROWS
+internal const val FOLDER_COLUMNS = 4
 
 private data class MenuTarget(val app: AppEntry, val placement: MenuPlacement, val folderId: String?)
 
@@ -76,6 +75,8 @@ private data class MenuTarget(val app: AppEntry, val placement: MenuPlacement, v
 fun HomeScreen(
     repo: AppRepository,
     saved: SavedLayout?,
+    display: DisplaySettings,
+    onOverlayChange: (Boolean) -> Unit,
     hiddenKeys: Set<String>,
     onSetLayout: (HomeLayout) -> Unit,
     onHide: (String) -> Unit,
@@ -87,12 +88,13 @@ fun HomeScreen(
     val state by repo.state.collectAsStateWithLifecycle()
     val byKey = remember(state) { state.apps.associateBy { it.key } }
     val defaultFolderName = stringResource(R.string.folder_default)
+    val pageSize = display.columns * display.rows
 
     // Пока раскладка не прочитана из хранилища, не показываем значки (иначе мелькнёт раскладка по умолчанию).
-    val layout = remember(saved, state) {
+    val layout = remember(saved, state, pageSize) {
         saved?.layout ?: run {
             val dockKeys = state.dock.map { it.key }
-            HomeLayout(state.apps.filter { it.key !in dockKeys }.take(PAGE_SIZE).map { AppItem(it.key) }, dockKeys)
+            HomeLayout(state.apps.filter { it.key !in dockKeys }.take(pageSize).map { AppItem(it.key) }, dockKeys)
         }
     }
     val visibleItems = remember(layout, byKey, hiddenKeys, saved) {
@@ -107,7 +109,7 @@ fun HomeScreen(
         if (saved == null) emptyList() else layout.dock.mapNotNull { byKey[it] }.filter { it.key !in hiddenKeys }
     }
     val drawerApps = remember(state, hiddenKeys) { state.apps.filter { it.key !in hiddenKeys } }
-    val pages = remember(visibleItems) { visibleItems.chunked(PAGE_SIZE) }
+    val pages = remember(visibleItems, pageSize) { visibleItems.chunked(pageSize) }
     val pagerState = rememberPagerState { pages.size.coerceAtLeast(1) }
 
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
@@ -120,7 +122,8 @@ fun HomeScreen(
     val drag = remember { DragController() }
     val openThresholdPx = with(density) { 72.dp.toPx() }
     val edgePx = with(density) { 40.dp.toPx() }
-    val ghostHalfPx = with(density) { 30.dp.toPx() }
+    val tileSize = LocalTileSize.current
+    val ghostHalfPx = with(density) { (tileSize / 2).toPx() }
 
     fun closeFolder() {
         val id = openFolderId
@@ -140,7 +143,7 @@ fun HomeScreen(
         derivedStateOf {
             val id = drag.activeId
             if (id == null) null
-            else resolveDrop(drag.pointer, drag, id, layout.items.any { it.id == id && it is FolderItem }, visibleItems, pagerState.currentPage, dockEntries.size)
+            else resolveDrop(drag.pointer, drag, id, layout.items.any { it.id == id && it is FolderItem }, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
         }
     }
 
@@ -156,7 +159,7 @@ fun HomeScreen(
                 }
             } else {
                 val isFolder = layout.items.any { it.id == id && it is FolderItem }
-                val target = resolveDrop(pointer, drag, id, isFolder, visibleItems, pagerState.currentPage, dockEntries.size)
+                val target = resolveDrop(pointer, drag, id, isFolder, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
                 if (target != null) {
                     layout.applyDrop(id, source == DragSource.Dock, target, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
                 }
@@ -183,6 +186,9 @@ fun HomeScreen(
             }
         }
     }
+
+    val overlayOpen = drawerOpen || openFolder != null || menu != null
+    LaunchedEffect(overlayOpen) { onOverlayChange(overlayOpen) }
 
     val allAppsLabel = stringResource(R.string.all_apps)
     val settingsLabel = stringResource(R.string.open_setup)
@@ -223,6 +229,8 @@ fun HomeScreen(
                     onMenu = { app -> menu = MenuTarget(app, if (layout.isPlaced(app.key)) MenuPlacement.OnHome else MenuPlacement.NotOnHome, null) },
                     onOpenFolder = { openFolderId = it },
                     onEmptyLongPress = onOpenSetup,
+                    columns = display.columns,
+                    rows = display.rows,
                 )
             }
             PageDots(pages.size.coerceAtLeast(1), pagerState.currentPage)
@@ -292,7 +300,7 @@ fun HomeScreen(
                             (drag.pointer.y - origin.y - ghostHalfPx).roundToInt(),
                         )
                     }
-                    .size(60.dp)
+                    .size(tileSize)
                     .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f },
             ) { ghost() }
         }
@@ -310,12 +318,14 @@ private fun AppPage(
     onMenu: (AppEntry) -> Unit,
     onOpenFolder: (String) -> Unit,
     onEmptyLongPress: () -> Unit,
+    columns: Int,
+    rows: Int,
 ) {
     Column(Modifier.fillMaxSize()) {
-        repeat(ROWS) { r ->
+        repeat(rows) { r ->
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                repeat(COLUMNS) { c ->
-                    val item = items.getOrNull(r * COLUMNS + c)
+                repeat(columns) { c ->
+                    val item = items.getOrNull(r * columns + c)
                     // Долгое нажатие на пустое место открывает настройки; на занятых ячейках его обрабатывает сам значок.
                     val emptyGesture = if (item == null) {
                         Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onEmptyLongPress() }) }

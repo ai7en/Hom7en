@@ -10,7 +10,22 @@ import android.os.Process
 import android.os.UserHandle
 import android.provider.MediaStore
 import android.util.LruCache
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.drawable.AdaptiveIconDrawable
+import android.graphics.drawable.Drawable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.res.ResourcesCompat
+import com.ai7en.hom7en.ui.components.toPath
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
@@ -25,6 +40,14 @@ import kotlinx.coroutines.withContext
 @Immutable
 data class AppEntry(val key: String, val label: String, val component: ComponentName, val user: UserHandle)
 
+enum class IconKind { Glyph, Masked, Pack }
+
+@Immutable
+class RenderedIcon(val bitmap: ImageBitmap, val kind: IconKind)
+
+@Immutable
+data class IconPackInfo(val pkg: String, val label: String)
+
 @Immutable
 data class AppsState(val apps: List<AppEntry> = emptyList(), val dock: List<AppEntry> = emptyList())
 
@@ -35,8 +58,9 @@ data class AppsState(val apps: List<AppEntry> = emptyList(), val dock: List<AppE
 class AppRepository(private val context: Context) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val iconPx = (48 * context.resources.displayMetrics.density).toInt().coerceAtLeast(96)
-    private val iconCache = LruCache<String, ImageBitmap>(256)
+    private val density = context.resources.displayMetrics.density
+    private val rendered = LruCache<String, RenderedIcon>(256)
+    private val packCache = HashMap<String, Map<String, String>?>()
 
     private val _state = MutableStateFlow(AppsState())
     val state: StateFlow<AppsState> = _state
@@ -56,7 +80,8 @@ class AppRepository(private val context: Context) {
 
     fun refresh() {
         scope.launch {
-            iconCache.evictAll()
+            rendered.evictAll()
+            synchronized(packCache) { packCache.clear() }
             _state.value = load()
         }
     }
@@ -91,15 +116,99 @@ class AppRepository(private val context: Context) {
         }.distinctBy { it.key }
     }
 
-    suspend fun icon(entry: AppEntry): ImageBitmap? {
-        iconCache.get(entry.key)?.let { return it }
+    /** Значок в нужном виде: из набора значков, адаптивный по выбранной форме или как отдала система. */
+    suspend fun icon(entry: AppEntry, spec: IconSpec): RenderedIcon? {
+        val cacheKey = "${entry.key}|${spec.mode}|${spec.shape}|${spec.pack}|${spec.scale}"
+        rendered.get(cacheKey)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val info = launcherApps.getActivityList(entry.component.packageName, entry.user)
-                .firstOrNull { it.componentName == entry.component } ?: return@withContext null
-            val bitmap = info.getBadgedIcon(0).toBitmap(iconPx, iconPx).asImageBitmap()
-            iconCache.put(entry.key, bitmap)
-            bitmap
+            val px = (64 * spec.scale * density).toInt().coerceAtLeast(96)
+            val result = packIcon(entry, spec.pack, px) ?: run {
+                val info = launcherApps.getActivityList(entry.component.packageName, entry.user)
+                    .firstOrNull { it.componentName == entry.component } ?: return@withContext null
+                val drawable = info.getBadgedIcon(0)
+                when (spec.mode) {
+                    IconMode.System -> RenderedIcon(drawable.toBitmap(px, px).asImageBitmap(), IconKind.Glyph)
+                    IconMode.Adaptive -> RenderedIcon(renderAdaptive(drawable, spec.shape, px).asImageBitmap(), IconKind.Masked)
+                }
+            }
+            rendered.put(cacheKey, result)
+            result
         }
+    }
+
+    /** Слои адаптивного значка рисуются под выбранную форму; обычный значок кладётся на светлую подложку. */
+    private fun renderAdaptive(drawable: Drawable, shape: IconShape, px: Int): Bitmap {
+        val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        if (drawable is AdaptiveIconDrawable) {
+            // Видимая зона адаптивного значка — центральные 72 из 108, поэтому слои растягиваем в 1,5 раза.
+            val pad = (px * 0.25f).toInt()
+            drawable.background?.apply { setBounds(-pad, -pad, px + pad, px + pad); draw(canvas) }
+            drawable.foreground?.apply { setBounds(-pad, -pad, px + pad, px + pad); draw(canvas) }
+        } else {
+            canvas.drawColor(0xFFF1F1F5.toInt())
+            val inset = (px * 0.16f).toInt()
+            drawable.setBounds(inset, inset, px - inset, px - inset)
+            drawable.draw(canvas)
+        }
+        // Маска с мягким краем: clipPath на программном Canvas даёт «лесенку».
+        val mask = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val outline = shape.shape().createOutline(Size(px.toFloat(), px.toFloat()), LayoutDirection.Ltr, Density(density))
+        Canvas(mask).drawPath(outline.toPath().asAndroidPath(), Paint(Paint.ANTI_ALIAS_FLAG))
+        canvas.drawBitmap(mask, 0f, 0f, Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) })
+        return out
+    }
+
+    /** Наборы значков форматов ADW / Nova / Apex, установленные на устройстве. */
+    fun iconPacks(): List<IconPackInfo> {
+        val pm = context.packageManager
+        return listOf("org.adw.launcher.THEMES", "com.novalauncher.THEME", "com.anddoes.launcher.THEME")
+            .flatMap { pm.queryIntentActivities(Intent(it), 0) }
+            .map { IconPackInfo(it.activityInfo.packageName, it.loadLabel(pm).toString()) }
+            .distinctBy { it.pkg }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    private fun packMap(pkg: String): Map<String, String>? = synchronized(packCache) {
+        if (!packCache.containsKey(pkg)) packCache[pkg] = parsePack(pkg)
+        packCache[pkg]
+    }
+
+    /** appfilter.xml: component="ComponentInfo{пакет/класс}" drawable="имя". */
+    private fun parsePack(pkg: String): Map<String, String>? = runCatching {
+        val res = context.packageManager.getResourcesForApplication(pkg)
+        val id = res.getIdentifier("appfilter", "xml", pkg)
+        val parser: XmlPullParser = if (id != 0) {
+            res.getXml(id)
+        } else {
+            XmlPullParserFactory.newInstance().newPullParser().also { it.setInput(res.assets.open("appfilter.xml"), "UTF-8") }
+        }
+        val map = HashMap<String, String>()
+        var event = parser.eventType
+        while (event != XmlPullParser.END_DOCUMENT) {
+            if (event == XmlPullParser.START_TAG && parser.name == "item") {
+                val component = parser.getAttributeValue(null, "component")
+                val drawable = parser.getAttributeValue(null, "drawable")
+                if (component != null && drawable != null) {
+                    val start = component.indexOf('{')
+                    val end = component.indexOf('}')
+                    if (start >= 0 && end > start) map.putIfAbsent(component.substring(start + 1, end), drawable)
+                }
+            }
+            event = parser.next()
+        }
+        map
+    }.getOrNull()
+
+    private fun packIcon(entry: AppEntry, pack: String?, px: Int): RenderedIcon? {
+        if (pack == null) return null
+        val name = packMap(pack)?.get("${entry.component.packageName}/${entry.component.className}") ?: return null
+        return runCatching {
+            val res = context.packageManager.getResourcesForApplication(pack)
+            val id = res.getIdentifier(name, "drawable", pack)
+            val drawable = if (id != 0) ResourcesCompat.getDrawable(res, id, null) else null
+            drawable?.let { RenderedIcon(it.toBitmap(px, px).asImageBitmap(), IconKind.Pack) }
+        }.getOrNull()
     }
 
     fun launch(entry: AppEntry) {

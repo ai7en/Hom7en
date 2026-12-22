@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,6 +49,10 @@ import com.ai7en.hom7en.data.AppEntry
 import com.ai7en.hom7en.data.AppRepository
 import com.ai7en.hom7en.data.DragSource
 import com.ai7en.hom7en.data.FolderItem
+import com.ai7en.hom7en.data.HomeStyle
+import com.ai7en.hom7en.data.IconKind
+import com.ai7en.hom7en.data.RenderedIcon
+import com.ai7en.hom7en.ui.theme.LocalSurface
 import com.ai7en.hom7en.ui.components.StylePanel
 
 /** Подпись на обоях: белая с тенью, чтобы читалась на любом фоне. */
@@ -164,22 +167,39 @@ internal fun CellFrame(
 
 @Composable
 internal fun AppTile(app: AppEntry, repo: AppRepository) {
-    val icon by produceState<ImageBitmap?>(null, app.key) { value = repo.icon(app) }
-    StylePanel(corner = 30.dp, reliefInset = 4.dp, reliefDepth = 4.dp, modifier = Modifier.size(60.dp)) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
+    val style = LocalIconStyle.current
+    val tileSize = LocalTileSize.current
+    val relief = LocalSurface.current.style == HomeStyle.Relief
+    val inset = if (style.tile && relief) 4.dp else 0.dp
+    val icon by produceState<RenderedIcon?>(null, app.key, style.spec) { value = repo.icon(app, style.spec) }
+    Box(Modifier.size(tileSize), contentAlignment = Alignment.Center) {
+        val r = icon
+        if (r == null) {
+            if (style.tile) StylePanel(Modifier.fillMaxSize(), reliefInset = 4.dp, reliefDepth = 4.dp, shape = style.shape) {}
+        } else when (r.kind) {
+            IconKind.Pack -> Image(r.bitmap, contentDescription = null, modifier = Modifier.fillMaxSize())
+            IconKind.Masked -> {
+                if (style.tile) StylePanel(Modifier.fillMaxSize(), reliefInset = 4.dp, reliefDepth = 4.dp, shape = style.shape) {}
+                Image(r.bitmap, contentDescription = null, modifier = Modifier.fillMaxSize().padding(inset))
+            }
+            IconKind.Glyph -> {
+                if (style.tile) StylePanel(Modifier.fillMaxSize(), reliefInset = 4.dp, reliefDepth = 4.dp, shape = style.shape) {}
+                Image(r.bitmap, contentDescription = null, modifier = Modifier.size(tileSize * (if (style.tile) 0.66f else 0.85f)))
+            }
         }
     }
 }
 
-/** Плитка папки: до четырёх мини-значков 2×2. */
+/** Плитка папки: до четырёх мини-значков 2×2. Подложка есть всегда, форма — как у значков. */
 @Composable
 internal fun FolderTile(entries: List<AppEntry>, repo: AppRepository) {
-    StylePanel(corner = 30.dp, reliefInset = 4.dp, reliefDepth = 4.dp, modifier = Modifier.size(60.dp)) {
+    val style = LocalIconStyle.current
+    val tileSize = LocalTileSize.current
+    StylePanel(Modifier.size(tileSize), reliefInset = 4.dp, reliefDepth = 4.dp, shape = style.shape) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column {
                 entries.take(4).chunked(2).forEach { row ->
-                    Row { row.forEach { MiniIcon(it, repo) } }
+                    Row { row.forEach { MiniIcon(it, repo, tileSize / 3) } }
                 }
             }
         }
@@ -187,10 +207,11 @@ internal fun FolderTile(entries: List<AppEntry>, repo: AppRepository) {
 }
 
 @Composable
-private fun MiniIcon(app: AppEntry, repo: AppRepository) {
-    val icon by produceState<ImageBitmap?>(null, app.key) { value = repo.icon(app) }
-    Box(Modifier.size(20.dp).padding(1.dp)) {
-        icon?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize()) }
+private fun MiniIcon(app: AppEntry, repo: AppRepository, size: androidx.compose.ui.unit.Dp) {
+    val spec = LocalIconStyle.current.spec
+    val icon by produceState<RenderedIcon?>(null, app.key, spec) { value = repo.icon(app, spec) }
+    Box(Modifier.size(size).padding(1.dp)) {
+        icon?.let { Image(it.bitmap, contentDescription = null, modifier = Modifier.fillMaxSize()) }
     }
 }
 

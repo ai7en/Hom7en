@@ -18,6 +18,10 @@
             <data android:scheme="https" />
         </intent>
         <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+        <!-- Наборы значков (ADW / Nova / Apex): нужны, чтобы увидеть установленные наборы. -->
+        <intent><action android:name="org.adw.launcher.THEMES" /></intent>
+        <intent><action android:name="com.novalauncher.THEME" /></intent>
+        <intent><action android:name="com.anddoes.launcher.THEME" /></intent>
     </queries>
 
     <application

@@ -28,7 +28,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ai7en.hom7en.data.DisplaySettings
 import com.ai7en.hom7en.data.HomeStyle
+import com.ai7en.hom7en.ui.DisplaySettingsSection
 import com.ai7en.hom7en.data.SettingsRepository
 import com.ai7en.hom7en.data.isDefaultHome
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,6 +78,12 @@ class SetupActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     StylePicker(style, { picked -> scope.launch { repo.setStyle(picked) } })
+                    val display by repo.display.collectAsStateWithLifecycle(DisplaySettings())
+                    DisplaySettingsSection(
+                        display = display,
+                        repo = (application as Hom7enApp).apps,
+                        onChange = { transform -> scope.launch { repo.updateDisplay(transform) } },
+                    )
                     val hidden by repo.hiddenKeys.collectAsStateWithLifecycle(emptySet())
                     val appsState by (application as Hom7enApp).apps.state.collectAsStateWithLifecycle()
                     val hiddenApps = appsState.apps.filter { it.key in hidden }
