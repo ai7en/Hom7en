@@ -256,7 +256,7 @@ class AppRepository(private val context: Context) {
     /** Быстрые действия приложения; системa отдаёт их только лаунчеру, назначенному главным. */
     suspend fun shortcuts(entry: AppEntry): List<ShortcutInfo> = withContext(Dispatchers.IO) {
         runCatching {
-            if (!launcherApps.hasShortcutHost()) return@runCatching emptyList()
+            if (!launcherApps.hasShortcutHostPermission()) return@runCatching emptyList()
             val query = LauncherApps.ShortcutQuery()
                 .setPackage(entry.component.packageName)
                 .setActivity(entry.component)
