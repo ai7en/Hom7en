@@ -14,6 +14,9 @@ data class AppItem(val key: String) : HomeItem {
 @Immutable
 data class FolderItem(override val id: String, val name: String, val keys: List<String>) : HomeItem
 
+/** Пустая ячейка: держит место, чтобы значки можно было ставить в любую клетку сетки. */
+data object EmptyItem : HomeItem { override val id: String = "empty" }
+
 enum class DragSource { Home, Dock, Drawer }
 
 /** Куда бросили значок: в папку/на значок, между значками или в док. */
@@ -21,6 +24,8 @@ sealed interface DropTarget {
     data class Merge(val targetId: String) : DropTarget
     data class Insert(val anchorId: String?, val after: Boolean) : DropTarget
     data class Dock(val index: Int) : DropTarget
+    /** Пустая клетка сетки с этим номером (по всем страницам подряд). */
+    data class Slot(val index: Int) : DropTarget
 }
 
 /**
@@ -56,6 +61,30 @@ data class HomeLayout(val items: List<HomeItem>, val dock: List<String>) {
         val rest = items.filter { it.id != key }
         val inserted = insert(rest, AppItem(key), anchorId, after) ?: return this
         return copy(items = inserted, dock = dock - key)
+    }
+
+    private fun trimmed(list: List<HomeItem>) = list.dropLastWhile { it is EmptyItem }
+
+    /** Переставить значок или папку в пустую клетку; прежнее место остаётся пустым, остальные не сдвигаются. */
+    fun moveToSlot(id: String, slot: Int): HomeLayout {
+        val o = items.indexOfFirst { it.id == id }
+        if (o < 0 || slot < 0) return this
+        val list = items.toMutableList()
+        val moving = list[o]
+        list[o] = EmptyItem
+        while (list.size <= slot) list.add(EmptyItem)
+        if (list[slot] !is EmptyItem) return this
+        list[slot] = moving
+        return copy(items = trimmed(list))
+    }
+
+    fun dockToSlot(key: String, slot: Int): HomeLayout {
+        if (key !in dock || slot < 0) return this
+        val list = items.filter { it.id != key }.toMutableList()
+        while (list.size <= slot) list.add(EmptyItem)
+        if (list[slot] !is EmptyItem) return this
+        list[slot] = AppItem(key)
+        return copy(items = trimmed(list), dock = dock - key)
     }
 
     /** Бросить значок на значок или папку: создаётся папка либо значок добавляется в существующую. */
@@ -135,6 +164,8 @@ data class HomeLayout(val items: List<HomeItem>, val dock: List<String>) {
             }
             is DropTarget.Insert ->
                 if (fromDock) dockToHome(id, target.anchorId, target.after) else moveHome(id, target.anchorId, target.after)
+            is DropTarget.Slot ->
+                if (fromDock) dockToSlot(id, target.index) else moveToSlot(id, target.index)
             is DropTarget.Dock ->
                 if (fromDock) reorderDock(id, target.index) else homeToDock(id, target.index)
         }
@@ -149,6 +180,7 @@ data class HomeLayout(val items: List<HomeItem>, val dock: List<String>) {
             arr.put(
                 when (item) {
                     is AppItem -> JSONObject().put("t", "a").put("k", item.key)
+                    EmptyItem -> JSONObject().put("t", "e")
                     is FolderItem -> JSONObject().put("t", "f").put("id", item.id).put("n", item.name).put("k", JSONArray(item.keys))
                 },
             )
@@ -164,7 +196,9 @@ data class HomeLayout(val items: List<HomeItem>, val dock: List<String>) {
             val arr = root.getJSONArray("items")
             val items = (0 until arr.length()).map { i ->
                 val o = arr.getJSONObject(i)
-                if (o.getString("t") == "f") {
+                if (o.getString("t") == "e") {
+                    EmptyItem
+                } else if (o.getString("t") == "f") {
                     val ks = o.getJSONArray("k")
                     FolderItem(o.getString("id"), o.getString("n"), (0 until ks.length()).map { ks.getString(it) })
                 } else {

@@ -61,6 +61,7 @@ import com.ai7en.hom7en.data.AppRepository
 import com.ai7en.hom7en.data.DisplaySettings
 import com.ai7en.hom7en.data.DragSource
 import com.ai7en.hom7en.data.DropTarget
+import com.ai7en.hom7en.data.EmptyItem
 import com.ai7en.hom7en.data.FolderItem
 import com.ai7en.hom7en.data.HomeItem
 import com.ai7en.hom7en.data.HomeLayout
@@ -102,16 +103,18 @@ fun HomeScreen(
     val visibleItems = remember(layout, byKey, hiddenKeys, saved) {
         if (saved == null) emptyList() else layout.items.filter { item ->
             when (item) {
+                EmptyItem -> true
                 is AppItem -> byKey.containsKey(item.key) && item.key !in hiddenKeys
                 is FolderItem -> item.keys.any { byKey.containsKey(it) && it !in hiddenKeys }
             }
         }
     }
+    val visibleTrimmed = visibleItems.dropLastWhile { it is EmptyItem }
     val dockEntries = remember(layout, byKey, hiddenKeys, saved) {
         if (saved == null) emptyList() else layout.dock.mapNotNull { byKey[it] }.filter { it.key !in hiddenKeys }
     }
     val drawerApps = remember(state, hiddenKeys) { state.apps.filter { it.key !in hiddenKeys } }
-    val pages = remember(visibleItems, pageSize) { visibleItems.chunked(pageSize) }
+    val pages = remember(visibleTrimmed, pageSize) { visibleTrimmed.chunked(pageSize) }
 
     val drag = remember { DragController() }
     // Во время перетаскивания после полной последней страницы появляется пустая: на неё можно бросить значок.
@@ -149,8 +152,16 @@ fun HomeScreen(
         derivedStateOf {
             val id = drag.activeId
             if (id == null) null
-            else resolveDrop(drag.pointer, drag, id, layout.items.any { it.id == id && it is FolderItem }, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
+            else resolveDrop(drag.pointer, drag, id, layout.items.any { it.id == id && it is FolderItem }, visibleItems, pagerState.currentPage, dockEntries.size, pageSize, display.columns, display.rows)
         }
+    }
+
+    // Номер клетки считается по видимым значкам; в раскладке есть ещё скрытые, поэтому переводим его.
+    fun withSlot(t: DropTarget?): DropTarget? {
+        if (t !is DropTarget.Slot) return t
+        val g = t.index
+        val real = visibleItems.getOrNull(g)
+        return DropTarget.Slot(if (real != null) layout.items.indexOf(real) else layout.items.size + (g - visibleItems.size))
     }
 
     SideEffect {
@@ -166,13 +177,13 @@ fun HomeScreen(
                 }
             } else if (source == DragSource.Drawer) {
                 drawerOpen = false
-                val target = resolveDrop(pointer, drag, id, false, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
-                if (target != null) layout.placeFromDrawer(id, target, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
+                val target = resolveDrop(pointer, drag, id, false, visibleItems, pagerState.currentPage, dockEntries.size, pageSize, display.columns, display.rows)
+                if (target != null) layout.placeFromDrawer(id, withSlot(target)!!, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
             } else {
                 val isFolder = layout.items.any { it.id == id && it is FolderItem }
-                val target = resolveDrop(pointer, drag, id, isFolder, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
+                val target = resolveDrop(pointer, drag, id, isFolder, visibleItems, pagerState.currentPage, dockEntries.size, pageSize, display.columns, display.rows)
                 if (target != null) {
-                    layout.applyDrop(id, source == DragSource.Dock, target, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
+                    layout.applyDrop(id, source == DragSource.Dock, withSlot(target)!!, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
                 }
             }
         }
@@ -343,7 +354,7 @@ private fun AppPage(
                 repeat(columns) { c ->
                     val item = items.getOrNull(r * columns + c)
                     // Долгое нажатие на пустое место открывает настройки; на занятых ячейках его обрабатывает сам значок.
-                    val emptyGesture = if (item == null) {
+                    val emptyGesture = if (item == null || item is EmptyItem) {
                         Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onEmptyLongPress() }) }
                     } else Modifier
                     Box(Modifier.weight(1f).fillMaxHeight().then(emptyGesture), contentAlignment = Alignment.Center) {
@@ -351,6 +362,7 @@ private fun AppPage(
                             val insertSide = (hover as? DropTarget.Insert)?.takeIf { it.anchorId == item.id }?.let { if (it.after) 1 else -1 } ?: 0
                             val highlight = (hover as? DropTarget.Merge)?.targetId == item.id
                             when (item) {
+                                EmptyItem -> Unit
                                 is AppItem -> byKey[item.key]?.let {
                                     AppCell(
                                         it, repo, showLabel = true, onMenu = onMenu, drag = drag,

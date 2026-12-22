@@ -59,6 +59,10 @@ import kotlin.math.roundToInt
 private enum class Section { Appearance, Grid, Icons, Hidden, Backup, Default }
 
 class SetupActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_SETTINGS = "settings"
+    }
+
 
     private var held by mutableStateOf(false)
 
@@ -69,6 +73,13 @@ class SetupActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Тап по значку Hom7en открывает рабочий стол, а не настройки. Настройки: долгое нажатие на пустое место,
+        // быстрое действие «Настройки» на значке или явный запуск из рабочего стола.
+        if (savedInstanceState == null && intent.action == Intent.ACTION_MAIN && !intent.hasExtra(EXTRA_SETTINGS)) {
+            startActivity(Intent(this, HomeActivity::class.java))
+            finish()
+            return
+        }
         enableEdgeToEdge()
         val repo = SettingsRepository(applicationContext)
         val appRepo = (application as Hom7enApp).apps

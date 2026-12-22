@@ -73,6 +73,8 @@ internal fun resolveDrop(
     page: Int,
     dockCount: Int,
     pageSize: Int,
+    columns: Int,
+    rows: Int,
 ): DropTarget? {
     drag.dockPanel?.let { r ->
         if (r.contains(p)) {
@@ -90,7 +92,11 @@ internal fun resolveDrop(
         else DropTarget.Insert(item.id, after = p.x > r.center.x)
     }
     drag.pagerRect?.let { r ->
-        if (r.contains(p)) return DropTarget.Insert(visible.getOrNull((page + 1) * pageSize)?.id, after = false)
+        if (r.contains(p)) {
+            val col = (((p.x - r.left) / r.width) * columns).toInt().coerceIn(0, columns - 1)
+            val row = (((p.y - r.top) / r.height) * rows).toInt().coerceIn(0, rows - 1)
+            return DropTarget.Slot(page * pageSize + row * columns + col)
+        }
     }
     return null
 }

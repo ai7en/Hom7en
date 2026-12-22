@@ -84,6 +84,15 @@ class HomeLayoutTest {
         assertTrue(moved.dock.isEmpty())
     }
 
+    @Test fun moveToSlotKeepsOthersInPlace() {
+        val l = layout("a", "b", "c").moveToSlot("a", 5)
+        assertEquals(listOf("empty", "b", "c", "empty", "empty", "a"), ids(l))
+        val back = l.moveToSlot("a", 0)
+        assertEquals(listOf("a", "b", "c"), ids(back))
+        assertEquals(ids(l), ids(l.moveToSlot("a", 1)))
+        assertEquals(l, HomeLayout.fromJson(l.toJson()))
+    }
+
     @Test fun jsonRoundTrip() {
         val l = layout("a", "b", "c", dock = listOf("d", "e")).merge("c", "a", "f1", "Мои игры")
         val back = HomeLayout.fromJson(l.toJson())

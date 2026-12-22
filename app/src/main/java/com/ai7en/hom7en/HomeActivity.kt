@@ -84,7 +84,7 @@ class HomeActivity : ComponentActivity() {
                             hiddenKeys = hidden,
                             onSetLayout = { layout -> scope.launch { settings.setLayout(layout) } },
                             onHide = { key -> scope.launch { settings.setHiddenKeys(hidden + key) } },
-                            onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java)) },
+                            onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java).putExtra(SetupActivity.EXTRA_SETTINGS, true)) },
                         )
                     }
                 }
