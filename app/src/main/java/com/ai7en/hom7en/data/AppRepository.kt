@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
+import android.content.pm.ShortcutInfo
 import android.net.Uri
 import android.os.Process
 import android.os.UserHandle
@@ -250,6 +251,26 @@ class AppRepository(private val context: Context) {
             val drawable = if (id != 0) ResourcesCompat.getDrawable(res, id, null) else null
             drawable?.let { RenderedIcon(it.toBitmap(px, px).asImageBitmap(), IconKind.Pack) }
         }.getOrNull()
+    }
+
+    /** Быстрые действия приложения; системa отдаёт их только лаунчеру, назначенному главным. */
+    suspend fun shortcuts(entry: AppEntry): List<ShortcutInfo> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (!launcherApps.hasShortcutHost()) return@runCatching emptyList()
+            val query = LauncherApps.ShortcutQuery()
+                .setPackage(entry.component.packageName)
+                .setActivity(entry.component)
+                .setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST,
+                )
+            launcherApps.getShortcuts(query, entry.user).orEmpty()
+                .filter { it.isEnabled && !it.shortLabel.isNullOrBlank() }
+                .take(4)
+        }.getOrDefault(emptyList())
+    }
+
+    fun startShortcut(info: ShortcutInfo) {
+        runCatching { launcherApps.startShortcut(info, null, null) }
     }
 
     fun launch(entry: AppEntry) {

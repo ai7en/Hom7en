@@ -1,5 +1,6 @@
 package com.ai7en.hom7en.home
 
+import android.content.pm.ShortcutInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,8 @@ fun AppMenu(
     onInfo: () -> Unit,
     onUninstall: () -> Unit,
     onHide: () -> Unit,
+    shortcuts: List<ShortcutInfo> = emptyList(),
+    onShortcut: (ShortcutInfo) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     Box(
@@ -43,6 +46,9 @@ fun AppMenu(
         StylePanel(Modifier.padding(32.dp).pointerInput(Unit) { detectTapGestures { } }) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(app.label, fontWeight = FontWeight.Medium, maxLines = 1)
+                shortcuts.forEach { sc ->
+                    PillButton(sc.shortLabel.toString(), { onShortcut(sc) }, Modifier.fillMaxWidth())
+                }
                 when (placement) {
                     MenuPlacement.OnHome -> PillButton(stringResource(R.string.menu_remove_home), onToggleHome, Modifier.fillMaxWidth())
                     MenuPlacement.NotOnHome -> PillButton(stringResource(R.string.menu_add_home), onToggleHome, Modifier.fillMaxWidth())

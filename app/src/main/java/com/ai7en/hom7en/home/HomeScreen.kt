@@ -1,6 +1,8 @@
 package com.ai7en.hom7en.home
 
 import android.content.Intent
+import android.content.pm.ShortcutInfo
+import androidx.compose.runtime.produceState
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -274,6 +276,7 @@ fun HomeScreen(
         menu?.let { target ->
             val app = target.app
             val pkgUri = Uri.fromParts("package", app.component.packageName, null)
+            val shortcuts by produceState(emptyList<ShortcutInfo>(), app.key) { value = repo.shortcuts(app) }
             AppMenu(
                 app = app,
                 placement = target.placement,
@@ -298,6 +301,8 @@ fun HomeScreen(
                     menu = null
                 },
                 onHide = { onHide(app.key); menu = null },
+                shortcuts = shortcuts,
+                onShortcut = { repo.startShortcut(it); menu = null },
                 onDismiss = { menu = null },
             )
         }
