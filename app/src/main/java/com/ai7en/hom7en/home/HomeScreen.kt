@@ -1,6 +1,18 @@
 package com.ai7en.hom7en.home
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,17 +67,42 @@ private val LabelStyle = TextStyle(
 )
 
 @Composable
-fun HomeScreen(repo: AppRepository, onOpenSetup: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(repo: AppRepository, homeKeys: List<String>?, onOpenSetup: () -> Unit, modifier: Modifier = Modifier) {
     val state by repo.state.collectAsStateWithLifecycle()
-    // Раскладка пока автоматическая (по алфавиту, без дока); сохранение и перетаскивание — следующий шаг.
-    val pages = remember(state) {
+    // На рабочем столе только выбранное: по умолчанию первые приложения по алфавиту, остальные — в панели приложений.
+    val pages = remember(state, homeKeys) {
         val docked = state.dock.map { it.key }.toSet()
-        state.apps.filter { it.key !in docked }.chunked(COLUMNS * ROWS)
+        val onHome = if (homeKeys == null) {
+            state.apps.filter { it.key !in docked }.take(COLUMNS * ROWS)
+        } else {
+            val byKey = state.apps.associateBy { it.key }
+            homeKeys.mapNotNull { byKey[it] }
+        }
+        onHome.chunked(COLUMNS * ROWS)
     }
     val pagerState = rememberPagerState { pages.size.coerceAtLeast(1) }
+    var drawerOpen by rememberSaveable { mutableStateOf(false) }
+    val openThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
 
-    Column(modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Box(
+        modifier.fillMaxSize().pointerInput(Unit) {
+            // Свайп вверх по рабочему столу открывает панель приложений.
+            var total = 0f
+            detectVerticalDragGestures(
+                onDragStart = { total = 0f },
+                onVerticalDrag = { _, dy -> total += dy },
+                onDragEnd = { if (total < -openThresholdPx) drawerOpen = true },
+            )
+        },
+    ) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            StylePanel(corner = 24.dp, reliefInset = 4.dp, reliefDepth = 4.dp) {
+                Box(
+                    Modifier.size(48.dp).clickable(role = Role.Button) { drawerOpen = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(Icons.Rounded.Menu, contentDescription = stringResource(R.string.all_apps)) }
+            }
             StylePanel(corner = 24.dp, reliefInset = 4.dp, reliefDepth = 4.dp) {
                 Box(
                     Modifier.size(48.dp).clickable(role = Role.Button, onClick = onOpenSetup),
@@ -78,6 +115,14 @@ fun HomeScreen(repo: AppRepository, onOpenSetup: () -> Unit, modifier: Modifier 
         }
         PageDots(pages.size.coerceAtLeast(1), pagerState.currentPage)
         Dock(state.dock, repo, Modifier.padding(top = 8.dp, bottom = 8.dp))
+    }
+    AnimatedVisibility(
+        visible = drawerOpen,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut(),
+    ) {
+        AppDrawer(state.apps, repo, onClose = { drawerOpen = false })
+    }
     }
 }
 
@@ -106,10 +151,10 @@ private fun Dock(apps: List<AppEntry>, repo: AppRepository, modifier: Modifier =
 }
 
 @Composable
-private fun AppCell(app: AppEntry, repo: AppRepository, showLabel: Boolean) {
+internal fun AppCell(app: AppEntry, repo: AppRepository, showLabel: Boolean, labelColor: Color = Color.White, onLaunched: () -> Unit = {}) {
     Column(
         Modifier
-            .clickable(role = Role.Button) { repo.launch(app) }
+            .clickable(role = Role.Button) { repo.launch(app); onLaunched() }
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -120,7 +165,7 @@ private fun AppCell(app: AppEntry, repo: AppRepository, showLabel: Boolean) {
             }
         }
         if (showLabel) {
-            Text(app.label, style = LabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 72.dp))
+            Text(app.label, style = if (labelColor == Color.White) LabelStyle else LabelStyle.copy(color = labelColor, shadow = null), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).widthIn(max = 72.dp))
         } else {
             // В доке подписи нет, но TalkBack должен её читать.
             Text(app.label, modifier = Modifier.size(0.dp), color = Color.Transparent, fontSize = 1.sp)

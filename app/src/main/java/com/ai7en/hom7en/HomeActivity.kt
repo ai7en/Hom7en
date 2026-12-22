@@ -27,11 +27,12 @@ class HomeActivity : ComponentActivity() {
         val apps = (application as Hom7enApp).apps
         setContent {
             val style by settings.style.collectAsStateWithLifecycle(HomeStyle.SoftGlass)
+            val homeKeys by settings.homeKeys.collectAsStateWithLifecycle(null)
             // Пока Hom7en главный, «Назад» ничего не закрывает; в режиме пробы — закрывает как обычное окно.
             BackHandler(enabled = isDefaultHome()) { }
             Hom7enTheme(style) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                    HomeScreen(apps, onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java)) })
+                    HomeScreen(apps, homeKeys, onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java)) })
                 }
             }
         }

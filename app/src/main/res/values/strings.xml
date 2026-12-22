@@ -17,4 +17,6 @@
     <string name="role_try">Попробовать без назначения</string>
     <string name="role_skip">Не сейчас</string>
     <string name="role_show_again">Предложение скрыто. Показать снова</string>
+    <string name="all_apps">Все приложения</string>
+    <string name="search_apps">Поиск приложений</string>
 </resources>

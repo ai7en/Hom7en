@@ -12,6 +12,7 @@ enum class HomeStyle { SoftGlass, Relief, LiquidGlass }
 
 private val Context.dataStore by preferencesDataStore("hom7en_settings")
 private val STYLE_KEY = stringPreferencesKey("style")
+private val HOME_KEYS = stringPreferencesKey("home_keys")
 private val ROLE_SKIPPED_KEY = booleanPreferencesKey("role_skipped")
 
 class SettingsRepository(private val context: Context) {
@@ -28,5 +29,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setRoleSkipped(skipped: Boolean) {
         context.dataStore.edit { it[ROLE_SKIPPED_KEY] = skipped }
+    }
+
+    /** Упорядоченные ключи приложений на рабочем столе; null — раскладка ещё не менялась (берём по умолчанию). */
+    val homeKeys: Flow<List<String>?> = context.dataStore.data.map { prefs ->
+        prefs[HOME_KEYS]?.split('\n')?.filter { it.isNotEmpty() }
+    }
+
+    suspend fun setHomeKeys(keys: List<String>) {
+        context.dataStore.edit { it[HOME_KEYS] = keys.joinToString("\n") }
     }
 }

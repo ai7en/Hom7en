@@ -17,4 +17,6 @@
     <string name="role_try">Try it first</string>
     <string name="role_skip">Not now</string>
     <string name="role_show_again">Offer hidden. Show again</string>
+    <string name="all_apps">All apps</string>
+    <string name="search_apps">Search apps</string>
 </resources>
