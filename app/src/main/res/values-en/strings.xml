@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Hom7en</string>
+    <string name="setup_title">Hom7en</string>
+    <string name="home_placeholder">Hom7en home screen</string>
+    <string name="open_setup">Settings</string>
+    <string name="style_title">Visual style</string>
+    <string name="style_soft_glass">Soft Glass</string>
+    <string name="style_relief">Relief</string>
+    <string name="style_liquid_glass">Liquid Glass</string>
+    <string name="role_title">Default home app</string>
+    <string name="role_held">Hom7en is the current home app</string>
+    <string name="role_not_held">Hom7en is not the home app yet</string>
+    <string name="role_make_default">Make default</string>
+    <string name="role_restore">Restore previous home app</string>
+    <string name="role_restore_hint">System settings will open: pick your previous home app there. If Hom7en hangs — Settings → Apps → Default apps → Home app.</string>
+</resources>
