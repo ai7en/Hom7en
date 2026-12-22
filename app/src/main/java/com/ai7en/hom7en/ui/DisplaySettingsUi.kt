@@ -157,7 +157,6 @@ private fun SizeSlider(display: DisplaySettings, onChange: ((DisplaySettings) ->
             onValueChangeFinished = { onChange { it.copy(iconScale = value) } },
             valueRange = DisplaySettings.SCALE_MIN..DisplaySettings.SCALE_MAX,
             steps = 11,
-            modifier = Modifier.semantics { contentDescription = "" },
         )
     }
 }
