@@ -1,19 +1,35 @@
 package com.ai7en.hom7en.ui
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ai7en.hom7en.R
 import com.ai7en.hom7en.data.AppRepository
 import com.ai7en.hom7en.data.DisplaySettings
@@ -23,8 +39,10 @@ import com.ai7en.hom7en.data.IconShape
 import com.ai7en.hom7en.ui.components.ChoiceChip
 import com.ai7en.hom7en.ui.components.PillButton
 import com.ai7en.hom7en.ui.components.StylePanel
+import com.ai7en.hom7en.ui.theme.LocalSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private class Option(val label: String, val selected: Boolean, val onClick: () -> Unit)
 
@@ -48,77 +66,130 @@ private fun Stepper(label: String, value: Int, range: IntRange, onChange: (Int) 
     }
 }
 
-/** Настройки сетки, значков и размытия. Изменения применяются сразу. */
 @Composable
-fun DisplaySettingsSection(
-    display: DisplaySettings,
-    repo: AppRepository,
-    onChange: ((DisplaySettings) -> DisplaySettings) -> Unit,
-) {
-    val packs by produceState(emptyList<IconPackInfo>()) { value = withContext(Dispatchers.Default) { repo.iconPacks() } }
+fun GridSettings(display: DisplaySettings, onChange: ((DisplaySettings) -> DisplaySettings) -> Unit) {
+    StylePanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Stepper(stringResource(R.string.grid_columns), display.columns, DisplaySettings.COLUMNS_RANGE) { v -> onChange { it.copy(columns = v) } }
+            Stepper(stringResource(R.string.grid_rows), display.rows, DisplaySettings.ROWS_RANGE) { v -> onChange { it.copy(rows = v) } }
+        }
+    }
+}
 
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        StylePanel(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.grid_title), fontWeight = FontWeight.Medium)
-                Stepper(stringResource(R.string.grid_columns), display.columns, DisplaySettings.COLUMNS_RANGE) { v -> onChange { it.copy(columns = v) } }
-                Stepper(stringResource(R.string.grid_rows), display.rows, DisplaySettings.ROWS_RANGE) { v -> onChange { it.copy(rows = v) } }
+@Composable
+fun BlurSettings(display: DisplaySettings, onChange: ((DisplaySettings) -> DisplaySettings) -> Unit) {
+    StylePanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Group(
+                stringResource(R.string.blur_title),
+                listOf(
+                    Option(stringResource(R.string.on), display.blur) { onChange { it.copy(blur = true) } },
+                    Option(stringResource(R.string.off), !display.blur) { onChange { it.copy(blur = false) } },
+                ),
+                hint = stringResource(R.string.blur_hint),
+            )
+        }
+    }
+}
+
+@Composable
+fun shapeLabel(shape: IconShape): String = stringResource(
+    when (shape) {
+        IconShape.Circle -> R.string.shape_circle
+        IconShape.Squircle -> R.string.shape_squircle
+        IconShape.Rounded -> R.string.shape_rounded
+        IconShape.Drop -> R.string.shape_drop
+    },
+)
+
+/** Форма значка в виде самой формы, нарисованной в текущем стиле; выбранная обведена и подписана жирным. */
+@Composable
+private fun ShapePicker(current: IconShape, onPick: (IconShape) -> Unit) {
+    val t = LocalSurface.current
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.shape_title), fontWeight = FontWeight.Medium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            IconShape.entries.forEach { shape ->
+                val selected = shape == current
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .semantics { role = Role.RadioButton; this.selected = selected }
+                        .clickable { onPick(shape) }
+                        .padding(vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        Modifier.size(64.dp).then(if (selected) Modifier.border(2.dp, t.content, shape.shape()) else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        StylePanel(Modifier.size(58.dp), reliefInset = 4.dp, reliefDepth = 4.dp, shape = shape.shape()) {}
+                    }
+                    Text(
+                        shapeLabel(shape),
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
             }
         }
-        StylePanel(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.icons_title), fontWeight = FontWeight.Medium)
-                Group(
-                    stringResource(R.string.shape_title),
-                    listOf(
-                        Option(stringResource(R.string.shape_circle), display.shape == IconShape.Circle) { onChange { it.copy(shape = IconShape.Circle) } },
-                        Option(stringResource(R.string.shape_squircle), display.shape == IconShape.Squircle) { onChange { it.copy(shape = IconShape.Squircle) } },
-                        Option(stringResource(R.string.shape_rounded), display.shape == IconShape.Rounded) { onChange { it.copy(shape = IconShape.Rounded) } },
-                        Option(stringResource(R.string.shape_drop), display.shape == IconShape.Drop) { onChange { it.copy(shape = IconShape.Drop) } },
-                    ),
-                )
-                Group(
-                    stringResource(R.string.size_title),
-                    listOf(
-                        Option(stringResource(R.string.size_s), display.iconScale == 0.85f) { onChange { it.copy(iconScale = 0.85f) } },
-                        Option(stringResource(R.string.size_m), display.iconScale == 1f) { onChange { it.copy(iconScale = 1f) } },
-                        Option(stringResource(R.string.size_l), display.iconScale == 1.2f) { onChange { it.copy(iconScale = 1.2f) } },
-                    ),
-                )
-                Group(
-                    stringResource(R.string.mode_title),
-                    listOf(
-                        Option(stringResource(R.string.mode_system), display.mode == IconMode.System) { onChange { it.copy(mode = IconMode.System) } },
-                        Option(stringResource(R.string.mode_adaptive), display.mode == IconMode.Adaptive) { onChange { it.copy(mode = IconMode.Adaptive) } },
-                    ),
-                    hint = stringResource(R.string.mode_hint),
-                )
-                Group(
-                    stringResource(R.string.tile_title),
-                    listOf(
-                        Option(stringResource(R.string.tile_on), display.tile) { onChange { it.copy(tile = true) } },
-                        Option(stringResource(R.string.tile_off), !display.tile) { onChange { it.copy(tile = false) } },
-                    ),
-                )
-                Group(
-                    stringResource(R.string.pack_title),
-                    listOf(Option(stringResource(R.string.pack_system), display.pack == null) { onChange { it.copy(pack = null) } }) +
-                        packs.map { p -> Option(p.label, display.pack == p.pkg) { onChange { it.copy(pack = p.pkg) } } },
-                    hint = if (packs.isEmpty()) stringResource(R.string.pack_none_hint) else stringResource(R.string.pack_hint),
-                )
-            }
+    }
+}
+
+/** Ползунок размера: сверху живой предпросмотр плитки выбранной формы в натуральную величину. */
+@Composable
+private fun SizeSlider(display: DisplaySettings, onChange: ((DisplaySettings) -> DisplaySettings) -> Unit) {
+    var value by remember(display.iconScale) { mutableFloatStateOf(display.iconScale) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(stringResource(R.string.size_title), fontWeight = FontWeight.Medium)
+            Text("${(value * 100).roundToInt()}%", fontWeight = FontWeight.Medium)
         }
-        StylePanel(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp)) {
-                Group(
-                    stringResource(R.string.blur_title),
-                    listOf(
-                        Option(stringResource(R.string.on), display.blur) { onChange { it.copy(blur = true) } },
-                        Option(stringResource(R.string.off), !display.blur) { onChange { it.copy(blur = false) } },
-                    ),
-                    hint = stringResource(R.string.blur_hint),
-                )
-            }
+        Box(Modifier.fillMaxWidth().height(96.dp), contentAlignment = Alignment.Center) {
+            StylePanel(Modifier.size((60 * value).dp), reliefInset = 4.dp, reliefDepth = 4.dp, shape = display.shape.shape()) {}
+        }
+        Slider(
+            value = value,
+            onValueChange = { value = (it * 20).roundToInt() / 20f },
+            onValueChangeFinished = { onChange { it.copy(iconScale = value) } },
+            valueRange = DisplaySettings.SCALE_MIN..DisplaySettings.SCALE_MAX,
+            steps = 11,
+            modifier = Modifier.semantics { contentDescription = "" },
+        )
+    }
+}
+
+@Composable
+fun IconSettings(display: DisplaySettings, repo: AppRepository, onChange: ((DisplaySettings) -> DisplaySettings) -> Unit) {
+    val packs by produceState(emptyList<IconPackInfo>()) { value = withContext(Dispatchers.Default) { repo.iconPacks() } }
+    StylePanel(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            ShapePicker(display.shape) { s -> onChange { it.copy(shape = s) } }
+            SizeSlider(display, onChange)
+            Group(
+                stringResource(R.string.mode_title),
+                listOf(
+                    Option(stringResource(R.string.mode_system), display.mode == IconMode.System) { onChange { it.copy(mode = IconMode.System) } },
+                    Option(stringResource(R.string.mode_adaptive), display.mode == IconMode.Adaptive) { onChange { it.copy(mode = IconMode.Adaptive) } },
+                ),
+                hint = stringResource(R.string.mode_hint),
+            )
+            Group(
+                stringResource(R.string.tile_title),
+                listOf(
+                    Option(stringResource(R.string.tile_on), display.tile) { onChange { it.copy(tile = true) } },
+                    Option(stringResource(R.string.tile_off), !display.tile) { onChange { it.copy(tile = false) } },
+                ),
+            )
+            Group(
+                stringResource(R.string.pack_title),
+                listOf(Option(stringResource(R.string.pack_system), display.pack == null) { onChange { it.copy(pack = null) } }) +
+                    packs.map { p -> Option(p.label, display.pack == p.pkg) { onChange { it.copy(pack = p.pkg) } } },
+                hint = if (packs.isEmpty()) stringResource(R.string.pack_none_hint) else stringResource(R.string.pack_hint),
+            )
         }
     }
 }

@@ -34,8 +34,8 @@
     <string name="icons_title">Значки</string>
     <string name="shape_title">Форма</string>
     <string name="shape_circle">Круг</string>
-    <string name="shape_squircle">Скруглённый (сквиркл)</string>
-    <string name="shape_rounded">Скруглённый квадрат</string>
+    <string name="shape_squircle">Сквиркл</string>
+    <string name="shape_rounded">Квадрат</string>
     <string name="shape_drop">Капля</string>
     <string name="size_title">Размер</string>
     <string name="size_s">Малый</string>
@@ -56,4 +56,11 @@
     <string name="on">Включено</string>
     <string name="off">Выключено</string>
     <string name="blur_hint">Размывает обои за панелью приложений, папкой и меню. Нужен Android 12+ и включённое размытие в системе; иначе остаётся затемнение.</string>
+    <string name="sec_appearance">Оформление</string>
+    <string name="sec_grid">Сетка</string>
+    <string name="sec_icons">Значки</string>
+    <string name="sec_hidden">Скрытые приложения</string>
+    <string name="sec_default">Рабочий стол по умолчанию</string>
+    <string name="back">Назад</string>
+    <string name="none">нет</string>
 </resources>

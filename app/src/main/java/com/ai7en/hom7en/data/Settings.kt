@@ -93,7 +93,7 @@ class SettingsRepository(private val context: Context) {
 private fun Preferences.toDisplay() = DisplaySettings(
     columns = (this[COLS_KEY] ?: 4).coerceIn(DisplaySettings.COLUMNS_RANGE),
     rows = (this[ROWS_KEY] ?: 5).coerceIn(DisplaySettings.ROWS_RANGE),
-    iconScale = this[SCALE_KEY] ?: 1f,
+    iconScale = (this[SCALE_KEY] ?: 1f).coerceIn(DisplaySettings.SCALE_MIN, DisplaySettings.SCALE_MAX),
     shape = this[SHAPE_KEY]?.let { n -> IconShape.entries.firstOrNull { it.name == n } } ?: IconShape.Circle,
     mode = this[MODE_KEY]?.let { n -> IconMode.entries.firstOrNull { it.name == n } } ?: IconMode.System,
     tile = this[TILE_KEY] ?: true,

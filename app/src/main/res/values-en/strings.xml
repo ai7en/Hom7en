@@ -35,7 +35,7 @@
     <string name="shape_title">Shape</string>
     <string name="shape_circle">Circle</string>
     <string name="shape_squircle">Squircle</string>
-    <string name="shape_rounded">Rounded square</string>
+    <string name="shape_rounded">Square</string>
     <string name="shape_drop">Drop</string>
     <string name="size_title">Size</string>
     <string name="size_s">Small</string>
@@ -56,4 +56,11 @@
     <string name="on">On</string>
     <string name="off">Off</string>
     <string name="blur_hint">Blurs the wallpaper behind the app drawer, folders and menus. Needs Android 12+ and system blur enabled; otherwise only dimming is used.</string>
+    <string name="sec_appearance">Appearance</string>
+    <string name="sec_grid">Grid</string>
+    <string name="sec_icons">Icons</string>
+    <string name="sec_hidden">Hidden apps</string>
+    <string name="sec_default">Default home app</string>
+    <string name="back">Back</string>
+    <string name="none">none</string>
 </resources>

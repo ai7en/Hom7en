@@ -45,5 +45,7 @@ data class DisplaySettings(
     companion object {
         val COLUMNS_RANGE = 3..5
         val ROWS_RANGE = 4..7
+        const val SCALE_MIN = 0.7f
+        const val SCALE_MAX = 1.3f
     }
 }
