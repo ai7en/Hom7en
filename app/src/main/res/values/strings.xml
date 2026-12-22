@@ -64,5 +64,14 @@
     <string name="back">Назад</string>
     <string name="none">нет</string>
     <string name="mode_themed">Одноцветный (Android 13+)</string>
-    <string name="mode_themed_hint">Одноцветный режим берёт монохромный слой приложения; у приложений без него значок рисуется адаптивным.</string>
+    <string name="mode_themed_hint">Одноцветный режим берёт монохромный слой приложения; у приложений без него значок рисуется адаптивным. Цвета берутся из системной палитры (Material You) на Android 12+.</string>
+    <string name="frequent_title">Часто используемые</string>
+    <string name="sec_backup">Резервная копия</string>
+    <string name="backup_summary">Сохранить или вернуть настройки</string>
+    <string name="backup_hint">Раскладка, стиль, сетка и значки сохраняются в один файл. Файл вы выбираете сами, лишних прав не нужно.</string>
+    <string name="backup_export">Сохранить в файл</string>
+    <string name="backup_import">Восстановить из файла</string>
+    <string name="backup_saved">Копия сохранена.</string>
+    <string name="backup_restored">Настройки восстановлены.</string>
+    <string name="backup_failed">Не получилось: файл не подходит или недоступен.</string>
 </resources>

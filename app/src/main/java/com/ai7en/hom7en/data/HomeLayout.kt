@@ -14,7 +14,7 @@ data class AppItem(val key: String) : HomeItem {
 @Immutable
 data class FolderItem(override val id: String, val name: String, val keys: List<String>) : HomeItem
 
-enum class DragSource { Home, Dock }
+enum class DragSource { Home, Dock, Drawer }
 
 /** Куда бросили значок: в папку/на значок, между значками или в док. */
 sealed interface DropTarget {
@@ -138,6 +138,10 @@ data class HomeLayout(val items: List<HomeItem>, val dock: List<String>) {
             is DropTarget.Dock ->
                 if (fromDock) reorderDock(id, target.index) else homeToDock(id, target.index)
         }
+
+    /** Бросок значка из панели приложений: значок снимается с прежнего места и ставится в цель. */
+    fun placeFromDrawer(key: String, target: DropTarget, newFolderId: String, folderName: String): HomeLayout? =
+        unplace(key).addApp(key).applyDrop(key, false, target, newFolderId, folderName)
 
     fun toJson(): String {
         val arr = JSONArray()

@@ -24,7 +24,8 @@ class DragController {
         private set
     var ghost by mutableStateOf<(@Composable () -> Unit)?>(null)
         private set
-    private var source = DragSource.Home
+    var source = DragSource.Home
+        private set
 
     /** Границы ячеек в координатах корня; обычный словарь, чтобы не вызывать перерисовку при раскладке. */
     val bounds = HashMap<String, Rect>()

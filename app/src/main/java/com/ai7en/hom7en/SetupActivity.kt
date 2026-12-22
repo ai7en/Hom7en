@@ -26,6 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -53,7 +56,7 @@ import com.ai7en.hom7en.ui.theme.Hom7enTheme
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private enum class Section { Appearance, Grid, Icons, Hidden, Default }
+private enum class Section { Appearance, Grid, Icons, Hidden, Backup, Default }
 
 class SetupActivity : ComponentActivity() {
 
@@ -81,6 +84,24 @@ class SetupActivity : ComponentActivity() {
             }
             var section by rememberSaveable { mutableStateOf<Section?>(null) }
             BackHandler(enabled = section != null) { section = null }
+            var backupStatus by remember { mutableStateOf<Int?>(null) }
+            val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                if (uri != null) scope.launch {
+                    val text = repo.exportJson()
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) } }.isSuccess
+                    }
+                    backupStatus = if (ok) R.string.backup_saved else R.string.backup_failed
+                }
+            }
+            val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                if (uri != null) scope.launch {
+                    val text = withContext(Dispatchers.IO) {
+                        runCatching { contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+                    }
+                    backupStatus = if (text != null && repo.importJson(text)) R.string.backup_restored else R.string.backup_failed
+                }
+            }
             val change: ((DisplaySettings) -> DisplaySettings) -> Unit = { t -> scope.launch { repo.updateDisplay(t) } }
 
             Hom7enTheme(style) {
@@ -108,6 +129,7 @@ class SetupActivity : ComponentActivity() {
                         SectionRow(stringResource(R.string.sec_grid), "${display.columns} × ${display.rows}") { section = Section.Grid }
                         SectionRow(stringResource(R.string.sec_icons), shapeLabel(display.shape) + ", " + (display.iconScale * 100).roundToInt() + "%") { section = Section.Icons }
                         SectionRow(stringResource(R.string.sec_hidden), if (hiddenCount == 0) stringResource(R.string.none) else hiddenCount.toString()) { section = Section.Hidden }
+                        SectionRow(stringResource(R.string.sec_backup), stringResource(R.string.backup_summary)) { section = Section.Backup }
                         SectionRow(
                             stringResource(R.string.sec_default),
                             stringResource(if (held) R.string.role_held else R.string.role_not_held),
@@ -121,6 +143,7 @@ class SetupActivity : ComponentActivity() {
                                     Section.Grid -> R.string.sec_grid
                                     Section.Icons -> R.string.sec_icons
                                     Section.Hidden -> R.string.sec_hidden
+                                    Section.Backup -> R.string.sec_backup
                                     Section.Default -> R.string.sec_default
                                 },
                             ),
@@ -146,6 +169,14 @@ class SetupActivity : ComponentActivity() {
                                             )
                                         }
                                     }
+                                }
+                            }
+                            Section.Backup -> StylePanel(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Text(stringResource(R.string.backup_hint))
+                                    PillButton(stringResource(R.string.backup_export), { backupStatus = null; exportLauncher.launch("hom7en-backup.json") }, Modifier.fillMaxWidth())
+                                    PillButton(stringResource(R.string.backup_import), { backupStatus = null; importLauncher.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth())
+                                    backupStatus?.let { Text(stringResource(it), fontWeight = FontWeight.Medium) }
                                 }
                             }
                             Section.Default -> RoleCard(

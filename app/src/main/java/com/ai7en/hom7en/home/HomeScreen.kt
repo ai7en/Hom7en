@@ -110,7 +110,12 @@ fun HomeScreen(
     }
     val drawerApps = remember(state, hiddenKeys) { state.apps.filter { it.key !in hiddenKeys } }
     val pages = remember(visibleItems, pageSize) { visibleItems.chunked(pageSize) }
-    val pagerState = rememberPagerState { pages.size.coerceAtLeast(1) }
+
+    val drag = remember { DragController() }
+    // Во время перетаскивания после полной последней страницы появляется пустая: на неё можно бросить значок.
+    val extraPage = drag.active && pages.isNotEmpty() && pages.last().size == pageSize
+    val pageCount = pages.size.coerceAtLeast(1) + if (extraPage) 1 else 0
+    val pagerState = rememberPagerState { pageCount }
 
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
@@ -119,7 +124,6 @@ fun HomeScreen(
     var folderName by remember(openFolderId) { mutableStateOf(openFolder?.name ?: "") }
     var origin by remember { mutableStateOf(Offset.Zero) }
 
-    val drag = remember { DragController() }
     val openThresholdPx = with(density) { 72.dp.toPx() }
     val edgePx = with(density) { 40.dp.toPx() }
     val tileSize = LocalTileSize.current
@@ -153,10 +157,15 @@ fun HomeScreen(
                 byKey[id]?.let { app ->
                     val placement = when {
                         source == DragSource.Dock -> MenuPlacement.Dock
+                        source == DragSource.Drawer -> if (layout.isPlaced(app.key)) MenuPlacement.OnHome else MenuPlacement.NotOnHome
                         else -> MenuPlacement.OnHome
                     }
                     menu = MenuTarget(app, placement, null)
                 }
+            } else if (source == DragSource.Drawer) {
+                drawerOpen = false
+                val target = resolveDrop(pointer, drag, id, false, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
+                if (target != null) layout.placeFromDrawer(id, target, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
             } else {
                 val isFolder = layout.items.any { it.id == id && it is FolderItem }
                 val target = resolveDrop(pointer, drag, id, isFolder, visibleItems, pagerState.currentPage, dockEntries.size, pageSize)
@@ -187,7 +196,8 @@ fun HomeScreen(
         }
     }
 
-    val overlayOpen = drawerOpen || openFolder != null || menu != null
+    val drawerDragging = drag.active && drag.source == DragSource.Drawer
+    val overlayOpen = (drawerOpen && !drawerDragging) || openFolder != null || menu != null
     LaunchedEffect(overlayOpen) { onOverlayChange(overlayOpen) }
 
     val allAppsLabel = stringResource(R.string.all_apps)
@@ -233,7 +243,7 @@ fun HomeScreen(
                     rows = display.rows,
                 )
             }
-            PageDots(pages.size.coerceAtLeast(1), pagerState.currentPage)
+            PageDots(pageCount, pagerState.currentPage)
             Dock(dockEntries, repo, drag, Modifier.padding(top = 8.dp, bottom = 8.dp))
         }
         AnimatedVisibility(
@@ -242,7 +252,8 @@ fun HomeScreen(
             exit = slideOutVertically { it } + fadeOut(),
         ) {
             AppDrawer(
-                drawerApps, repo,
+                drawerApps, repo, drag,
+                modifier = Modifier.graphicsLayer { alpha = if (drag.active && drag.source == DragSource.Drawer) 0f else 1f },
                 onClose = { drawerOpen = false },
                 onLongPress = { app ->
                     menu = MenuTarget(app, if (layout.isPlaced(app.key)) MenuPlacement.OnHome else MenuPlacement.NotOnHome, null)

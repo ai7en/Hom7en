@@ -50,6 +50,9 @@ import androidx.compose.foundation.layout.imePadding
 import com.ai7en.hom7en.R
 import com.ai7en.hom7en.data.AppEntry
 import com.ai7en.hom7en.data.AppRepository
+import com.ai7en.hom7en.data.DragSource
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai7en.hom7en.data.HomeStyle
 import com.ai7en.hom7en.ui.components.StylePanel
 import com.ai7en.hom7en.ui.theme.LocalSurface
@@ -64,7 +67,7 @@ private fun letterOf(label: String): Char {
 
 /** Панель приложений: поиск по названию и алфавитная полоса. Блюр за панелью — отдельным шагом. */
 @Composable
-fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, modifier: Modifier = Modifier) {
+fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, drag: DragController, onClose: () -> Unit, onLongPress: (AppEntry) -> Unit, modifier: Modifier = Modifier) {
     val closeThresholdPx = with(LocalDensity.current) { 64.dp.toPx() }
     val t = LocalSurface.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -72,6 +75,11 @@ fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, on
         val q = normalize(query.trim())
         if (q.isEmpty()) apps else apps.filter { normalize(it.label).contains(q) }
     }
+    val frequentKeys by repo.frequent.collectAsStateWithLifecycle()
+    val byKey = remember(apps) { apps.associateBy { it.key } }
+    val frequentApps = remember(frequentKeys, byKey) { frequentKeys.mapNotNull { byKey[it] } }
+    val showFrequent = query.isEmpty() && frequentApps.isNotEmpty()
+    val header = if (showFrequent) 1 else 0
     val gridState = rememberLazyGridState()
     val scope = rememberCoroutineScope()
     val firstIndex = remember(filtered) {
@@ -135,9 +143,30 @@ fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, on
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(end = if (query.isEmpty()) 36.dp else 0.dp, bottom = 16.dp),
             ) {
+                if (showFrequent) {
+                    item(key = "frequent", span = { GridItemSpan(maxLineSpan) }, contentType = "frequent") {
+                        Column(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                            Text(
+                                stringResource(R.string.frequent_title),
+                                color = t.content,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                            )
+                            Row(Modifier.fillMaxWidth()) {
+                                repeat(4) { i ->
+                                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                        frequentApps.getOrNull(i)?.let { app ->
+                                            AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onMenu = onLongPress, drag = drag, source = DragSource.Drawer)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 items(filtered, key = { it.key }, contentType = { "app" }) { app ->
                     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onMenu = onLongPress)
+                        AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onMenu = onLongPress, drag = drag, source = DragSource.Drawer)
                     }
                 }
             }
@@ -145,7 +174,7 @@ fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, on
                 AlphabetStrip(
                     letters = firstIndex.keys.toList(),
                     textColor = t.content,
-                    onLetter = { ch -> firstIndex[ch]?.let { idx -> scope.launch { gridState.scrollToItem(idx) } } },
+                    onLetter = { ch -> firstIndex[ch]?.let { idx -> scope.launch { gridState.scrollToItem(idx + header) } } },
                     modifier = Modifier.align(Alignment.CenterEnd),
                 )
             }

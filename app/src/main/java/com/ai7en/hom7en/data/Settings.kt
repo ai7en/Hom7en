@@ -9,7 +9,10 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class HomeStyle { SoftGlass, Relief, LiquidGlass }
 
@@ -71,6 +74,51 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLayout(layout: HomeLayout) {
         context.dataStore.edit { it[LAYOUT_KEY] = layout.toJson() }
+    }
+
+    /** Вся настройка и раскладка одним JSON-файлом для резервной копии. */
+    suspend fun exportJson(): String {
+        val prefs = context.dataStore.data.first()
+        val d = prefs.toDisplay()
+        val hidden = prefs[HIDDEN_KEYS]?.split('\n')?.filter { it.isNotEmpty() }.orEmpty()
+        val o = JSONObject()
+            .put("app", "hom7en").put("v", 1)
+            .put("style", prefs[STYLE_KEY] ?: HomeStyle.SoftGlass.name)
+            .put("hidden", JSONArray(hidden))
+            .put(
+                "display",
+                JSONObject().put("cols", d.columns).put("rows", d.rows).put("scale", d.iconScale.toDouble())
+                    .put("shape", d.shape.name).put("mode", d.mode.name).put("tile", d.tile)
+                    .put("pack", d.pack.orEmpty()).put("blur", d.blur),
+            )
+        prefs[LAYOUT_KEY]?.let { o.put("layout", JSONObject(it)) }
+        return o.toString(2)
+    }
+
+    /** false — файл не похож на копию Hom7en; тогда ничего не меняется. */
+    suspend fun importJson(text: String): Boolean {
+        val o = runCatching { JSONObject(text) }.getOrNull() ?: return false
+        if (o.optString("app") != "hom7en") return false
+        val layoutStr = o.optJSONObject("layout")?.toString()
+        if (layoutStr != null && HomeLayout.fromJson(layoutStr) == null) return false
+        val d = o.optJSONObject("display")
+        val hidden = o.optJSONArray("hidden")
+        context.dataStore.edit { prefs ->
+            HomeStyle.entries.firstOrNull { it.name == o.optString("style") }?.let { prefs[STYLE_KEY] = it.name }
+            if (hidden != null) prefs[HIDDEN_KEYS] = (0 until hidden.length()).joinToString("\n") { hidden.getString(it) }
+            if (layoutStr != null) prefs[LAYOUT_KEY] = layoutStr
+            if (d != null) {
+                prefs[COLS_KEY] = d.optInt("cols", 4).coerceIn(DisplaySettings.COLUMNS_RANGE)
+                prefs[ROWS_KEY] = d.optInt("rows", 5).coerceIn(DisplaySettings.ROWS_RANGE)
+                prefs[SCALE_KEY] = d.optDouble("scale", 1.0).toFloat().coerceIn(DisplaySettings.SCALE_MIN, DisplaySettings.SCALE_MAX)
+                IconShape.entries.firstOrNull { it.name == d.optString("shape") }?.let { prefs[SHAPE_KEY] = it.name }
+                IconMode.entries.firstOrNull { it.name == d.optString("mode") }?.let { prefs[MODE_KEY] = it.name }
+                prefs[TILE_KEY] = d.optBoolean("tile", true)
+                prefs[PACK_KEY] = d.optString("pack", "")
+                prefs[BLUR_KEY] = d.optBoolean("blur", true)
+            }
+        }
+        return true
     }
 
     val display: Flow<DisplaySettings> = context.dataStore.data.map { it.toDisplay() }

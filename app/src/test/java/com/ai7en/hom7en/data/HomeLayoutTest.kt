@@ -74,6 +74,16 @@ class HomeLayoutTest {
         assertTrue(l.dock.isEmpty())
     }
 
+    @Test fun placeFromDrawerInsertsAndMerges() {
+        val l = layout("a", "b")
+        assertEquals(listOf("a", "c", "b"), ids(l.placeFromDrawer("c", DropTarget.Insert("b", false), "f", "F")!!))
+        val m = l.placeFromDrawer("c", DropTarget.Merge("a"), "f", "F")!!
+        assertEquals(listOf("a", "c"), (m.items[0] as FolderItem).keys)
+        val moved = layout("a", "b", dock = listOf("c")).placeFromDrawer("c", DropTarget.Insert("a", false), "f", "F")!!
+        assertEquals(listOf("c", "a", "b"), ids(moved))
+        assertTrue(moved.dock.isEmpty())
+    }
+
     @Test fun jsonRoundTrip() {
         val l = layout("a", "b", "c", dock = listOf("d", "e")).merge("c", "a", "f1", "Мои игры")
         val back = HomeLayout.fromJson(l.toJson())

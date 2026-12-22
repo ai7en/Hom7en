@@ -66,6 +66,15 @@ class AppRepository(private val context: Context) {
     private val density = context.resources.displayMetrics.density
     private val rendered = LruCache<String, RenderedIcon>(256)
     private val packCache = HashMap<String, Map<String, String>?>()
+    private val launches = context.getSharedPreferences("launches", Context.MODE_PRIVATE)
+
+    private fun topKeys(): List<String> = launches.all.mapNotNull { (k, v) -> (v as? Int)?.let { k to it } }
+        .filter { it.second >= 2 }.sortedByDescending { it.second }.take(4).map { it.first }
+
+    private val _frequent = MutableStateFlow(topKeys())
+
+    /** Самые частые запуски через этот лаунчер (без доступа к статистике использования). */
+    val frequent: StateFlow<List<String>> = _frequent
 
     private val _state = MutableStateFlow(AppsState())
     val state: StateFlow<AppsState> = _state
@@ -151,10 +160,12 @@ class AppRepository(private val context: Context) {
         if (mono == null) return renderAdaptive(drawable, shape, px)
         val out = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        canvas.drawColor(THEMED_PLATE)
+        val plate = if (Build.VERSION.SDK_INT >= 31) context.getColor(android.R.color.system_accent1_800) else THEMED_PLATE
+        val glyph = if (Build.VERSION.SDK_INT >= 31) context.getColor(android.R.color.system_accent1_100) else THEMED_GLYPH
+        canvas.drawColor(plate)
         val pad = (px * 0.25f).toInt()
         mono.mutate().apply {
-            colorFilter = PorterDuffColorFilter(THEMED_GLYPH, PorterDuff.Mode.SRC_IN)
+            colorFilter = PorterDuffColorFilter(glyph, PorterDuff.Mode.SRC_IN)
             setBounds(-pad, -pad, px + pad, px + pad)
             draw(canvas)
         }
@@ -243,5 +254,7 @@ class AppRepository(private val context: Context) {
 
     fun launch(entry: AppEntry) {
         runCatching { launcherApps.startMainActivity(entry.component, entry.user, null, null) }
+        launches.edit().putInt(entry.key, launches.getInt(entry.key, 0) + 1).apply()
+        _frequent.value = topKeys()
     }
 }
