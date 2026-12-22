@@ -26,4 +26,6 @@
     <string name="menu_remove_home">Remove from home screen</string>
     <string name="hidden_title">Hidden apps</string>
     <string name="unhide">Show</string>
+    <string name="folder_default">Folder</string>
+    <string name="menu_remove_folder">Remove from folder</string>
 </resources>

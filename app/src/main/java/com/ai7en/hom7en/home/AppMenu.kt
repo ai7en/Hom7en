@@ -46,6 +46,7 @@ fun AppMenu(
                 when (placement) {
                     MenuPlacement.OnHome -> PillButton(stringResource(R.string.menu_remove_home), onToggleHome, Modifier.fillMaxWidth())
                     MenuPlacement.NotOnHome -> PillButton(stringResource(R.string.menu_add_home), onToggleHome, Modifier.fillMaxWidth())
+                    MenuPlacement.InFolder -> PillButton(stringResource(R.string.menu_remove_folder), onToggleHome, Modifier.fillMaxWidth())
                     MenuPlacement.Dock -> Unit
                 }
                 PillButton(stringResource(R.string.menu_info), onInfo, Modifier.fillMaxWidth())
@@ -56,4 +57,4 @@ fun AppMenu(
     }
 }
 
-enum class MenuPlacement { OnHome, NotOnHome, Dock }
+enum class MenuPlacement { OnHome, NotOnHome, Dock, InFolder }

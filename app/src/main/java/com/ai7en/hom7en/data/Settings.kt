@@ -14,7 +14,11 @@ private val Context.dataStore by preferencesDataStore("hom7en_settings")
 private val STYLE_KEY = stringPreferencesKey("style")
 private val HOME_KEYS = stringPreferencesKey("home_keys")
 private val HIDDEN_KEYS = stringPreferencesKey("hidden_keys")
+private val LAYOUT_KEY = stringPreferencesKey("layout_json")
 private val ROLE_SKIPPED_KEY = booleanPreferencesKey("role_skipped")
+
+/** Сохранённая раскладка; layout == null, если пользователь её ещё не менял. */
+data class SavedLayout(val layout: HomeLayout?)
 
 class SettingsRepository(private val context: Context) {
     val style: Flow<HomeStyle> = context.dataStore.data.map { prefs ->
@@ -48,5 +52,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHiddenKeys(keys: Set<String>) {
         context.dataStore.edit { it[HIDDEN_KEYS] = keys.joinToString("\n") }
+    }
+
+    val layout: Flow<SavedLayout> = context.dataStore.data.map { prefs ->
+        SavedLayout(prefs[LAYOUT_KEY]?.let { HomeLayout.fromJson(it) })
+    }
+
+    suspend fun setLayout(layout: HomeLayout) {
+        context.dataStore.edit { it[LAYOUT_KEY] = layout.toJson() }
     }
 }

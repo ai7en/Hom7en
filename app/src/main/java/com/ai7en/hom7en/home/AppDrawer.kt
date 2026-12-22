@@ -137,7 +137,7 @@ fun AppDrawer(apps: List<AppEntry>, repo: AppRepository, onClose: () -> Unit, on
             ) {
                 items(filtered, key = { it.key }, contentType = { "app" }) { app ->
                     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                        AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onLongClick = onLongPress)
+                        AppCell(app, repo, showLabel = true, labelColor = t.content, onLaunched = onClose, onMenu = onLongPress)
                     }
                 }
             }

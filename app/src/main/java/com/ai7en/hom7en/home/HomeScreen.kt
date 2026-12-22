@@ -9,11 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,21 +19,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,125 +38,234 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ai7en.hom7en.R
 import com.ai7en.hom7en.data.AppEntry
+import com.ai7en.hom7en.data.AppItem
 import com.ai7en.hom7en.data.AppRepository
+import com.ai7en.hom7en.data.DragSource
+import com.ai7en.hom7en.data.DropTarget
+import com.ai7en.hom7en.data.FolderItem
+import com.ai7en.hom7en.data.HomeItem
+import com.ai7en.hom7en.data.HomeLayout
+import com.ai7en.hom7en.data.SavedLayout
 import com.ai7en.hom7en.ui.components.StylePanel
+import java.util.UUID
+import kotlin.math.roundToInt
 
-private const val COLUMNS = 4
-private const val ROWS = 5
+internal const val COLUMNS = 4
+internal const val ROWS = 5
+internal const val PAGE_SIZE = COLUMNS * ROWS
 
-/** Подпись на обоях: белая с тенью, чтобы читалась на любом фоне. */
-private val LabelStyle = TextStyle(
-    color = Color.White,
-    fontSize = 12.sp,
-    textAlign = TextAlign.Center,
-    shadow = Shadow(Color(0xCC000000), Offset(0f, 2f), 6f),
-)
-
-private data class MenuTarget(val app: AppEntry, val fromDock: Boolean)
+private data class MenuTarget(val app: AppEntry, val placement: MenuPlacement, val folderId: String?)
 
 @Composable
 fun HomeScreen(
     repo: AppRepository,
-    homeKeys: List<String>?,
+    saved: SavedLayout?,
     hiddenKeys: Set<String>,
-    onSetHomeKeys: (List<String>) -> Unit,
+    onSetLayout: (HomeLayout) -> Unit,
     onHide: (String) -> Unit,
     onOpenSetup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val state by repo.state.collectAsStateWithLifecycle()
-    val apps = remember(state, hiddenKeys) { state.apps.filter { it.key !in hiddenKeys } }
-    val dock = remember(state, hiddenKeys) { state.dock.filter { it.key !in hiddenKeys } }
-    // На рабочем столе только выбранное: по умолчанию первые приложения по алфавиту, остальные — в панели.
-    val homeList = remember(apps, dock, homeKeys) {
-        if (homeKeys == null) {
-            val docked = dock.map { it.key }.toSet()
-            apps.filter { it.key !in docked }.take(COLUMNS * ROWS)
-        } else {
-            val byKey = apps.associateBy { it.key }
-            homeKeys.mapNotNull { byKey[it] }
+    val byKey = remember(state) { state.apps.associateBy { it.key } }
+    val defaultFolderName = stringResource(R.string.folder_default)
+
+    // Пока раскладка не прочитана из хранилища, не показываем значки (иначе мелькнёт раскладка по умолчанию).
+    val layout = remember(saved, state) {
+        saved?.layout ?: run {
+            val dockKeys = state.dock.map { it.key }
+            HomeLayout(state.apps.filter { it.key !in dockKeys }.take(PAGE_SIZE).map { AppItem(it.key) }, dockKeys)
         }
     }
-    val pages = remember(homeList) { homeList.chunked(COLUMNS * ROWS) }
+    val visibleItems = remember(layout, byKey, hiddenKeys, saved) {
+        if (saved == null) emptyList() else layout.items.filter { item ->
+            when (item) {
+                is AppItem -> byKey.containsKey(item.key) && item.key !in hiddenKeys
+                is FolderItem -> item.keys.any { byKey.containsKey(it) && it !in hiddenKeys }
+            }
+        }
+    }
+    val dockEntries = remember(layout, byKey, hiddenKeys, saved) {
+        if (saved == null) emptyList() else layout.dock.mapNotNull { byKey[it] }.filter { it.key !in hiddenKeys }
+    }
+    val drawerApps = remember(state, hiddenKeys) { state.apps.filter { it.key !in hiddenKeys } }
+    val pages = remember(visibleItems) { visibleItems.chunked(PAGE_SIZE) }
     val pagerState = rememberPagerState { pages.size.coerceAtLeast(1) }
+
     var drawerOpen by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
-    val openThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
+    val openFolder = layout.items.firstOrNull { it.id == openFolderId } as? FolderItem
+    var folderName by remember(openFolderId) { mutableStateOf(openFolder?.name ?: "") }
+    var origin by remember { mutableStateOf(Offset.Zero) }
 
-    // Порядок важен: обработчик, объявленный позже, срабатывает первым (меню → панель → рабочий стол).
+    val drag = remember { DragController() }
+    val openThresholdPx = with(density) { 72.dp.toPx() }
+    val edgePx = with(density) { 40.dp.toPx() }
+    val ghostHalfPx = with(density) { 30.dp.toPx() }
+
+    fun closeFolder() {
+        val id = openFolderId
+        if (id != null) {
+            val n = folderName.trim().ifEmpty { defaultFolderName }
+            if (n != openFolder?.name) onSetLayout(layout.renameFolder(id, n))
+        }
+        openFolderId = null
+    }
+
+    // Порядок важен: обработчик, объявленный позже, срабатывает первым (меню → папка → панель → рабочий стол).
     BackHandler(enabled = drawerOpen) { drawerOpen = false }
+    BackHandler(enabled = openFolder != null) { closeFolder() }
     BackHandler(enabled = menu != null) { menu = null }
 
+    val hover by remember(visibleItems, dockEntries, layout) {
+        derivedStateOf {
+            val id = drag.activeId
+            if (id == null) null
+            else resolveDrop(drag.pointer, drag, id, layout.items.any { it.id == id && it is FolderItem }, visibleItems, pagerState.currentPage, dockEntries.size)
+        }
+    }
+
+    SideEffect {
+        drag.finish = { id, source, pointer, moved ->
+            if (!moved) {
+                byKey[id]?.let { app ->
+                    val placement = when {
+                        source == DragSource.Dock -> MenuPlacement.Dock
+                        else -> MenuPlacement.OnHome
+                    }
+                    menu = MenuTarget(app, placement, null)
+                }
+            } else {
+                val isFolder = layout.items.any { it.id == id && it is FolderItem }
+                val target = resolveDrop(pointer, drag, id, isFolder, visibleItems, pagerState.currentPage, dockEntries.size)
+                if (target != null) {
+                    layout.applyDrop(id, source == DragSource.Dock, target, UUID.randomUUID().toString(), defaultFolderName)?.let(onSetLayout)
+                }
+            }
+        }
+    }
+
+    // Перелистывание страниц у края экрана во время перетаскивания.
+    val edge by remember {
+        derivedStateOf {
+            val r = drag.pagerRect
+            if (!drag.active || r == null) 0
+            else if (drag.pointer.x < r.left + edgePx) -1
+            else if (drag.pointer.x > r.right - edgePx) 1
+            else 0
+        }
+    }
+    LaunchedEffect(edge) {
+        if (edge != 0) {
+            while (true) {
+                kotlinx.coroutines.delay(700)
+                val target = pagerState.currentPage + edge
+                if (target in 0 until pagerState.pageCount) pagerState.animateScrollToPage(target)
+            }
+        }
+    }
+
+    val allAppsLabel = stringResource(R.string.all_apps)
+    val settingsLabel = stringResource(R.string.open_setup)
+
     Box(
-        modifier.fillMaxSize().pointerInput(Unit) {
-            // Свайп вверх по рабочему столу открывает панель приложений.
-            var total = 0f
-            detectVerticalDragGestures(
-                onDragStart = { total = 0f },
-                onVerticalDrag = { _, dy -> total += dy },
-                onDragEnd = { if (total < -openThresholdPx) drawerOpen = true },
-            )
-        },
+        modifier
+            .fillMaxSize()
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(allAppsLabel) { drawerOpen = true; true },
+                    CustomAccessibilityAction(settingsLabel) { onOpenSetup(); true },
+                )
+            }
+            .pointerInput(Unit) {
+                // Свайп вверх по рабочему столу открывает панель приложений.
+                var total = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { total = 0f },
+                    onVerticalDrag = { _, dy -> total += dy },
+                    onDragEnd = { if (total < -openThresholdPx) drawerOpen = true },
+                )
+            },
     ) {
         Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                StylePanel(corner = 24.dp, reliefInset = 4.dp, reliefDepth = 4.dp) {
-                    Box(
-                        Modifier.size(48.dp).clickable(role = Role.Button) { drawerOpen = true },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Menu, contentDescription = stringResource(R.string.all_apps)) }
-                }
-                StylePanel(corner = 24.dp, reliefInset = 4.dp, reliefDepth = 4.dp) {
-                    Box(
-                        Modifier.size(48.dp).clickable(role = Role.Button, onClick = onOpenSetup),
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.open_setup)) }
-                }
-            }
-            HorizontalPager(pagerState, Modifier.weight(1f).fillMaxWidth(), key = { it }) { index ->
-                AppPage(pages.getOrNull(index).orEmpty(), repo) { menu = MenuTarget(it, fromDock = false) }
+            HorizontalPager(
+                pagerState,
+                Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { drag.pagerRect = it.boundsInRoot() },
+                key = { it },
+            ) { index ->
+                AppPage(
+                    items = pages.getOrNull(index).orEmpty(),
+                    byKey = byKey,
+                    hiddenKeys = hiddenKeys,
+                    repo = repo,
+                    drag = drag,
+                    hover = hover,
+                    onMenu = { app -> menu = MenuTarget(app, if (layout.isPlaced(app.key)) MenuPlacement.OnHome else MenuPlacement.NotOnHome, null) },
+                    onOpenFolder = { openFolderId = it },
+                    onEmptyLongPress = onOpenSetup,
+                )
             }
             PageDots(pages.size.coerceAtLeast(1), pagerState.currentPage)
-            Dock(dock, repo, Modifier.padding(top = 8.dp, bottom = 8.dp)) { menu = MenuTarget(it, fromDock = true) }
+            Dock(dockEntries, repo, drag, Modifier.padding(top = 8.dp, bottom = 8.dp))
         }
         AnimatedVisibility(
             visible = drawerOpen,
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
         ) {
-            AppDrawer(apps, repo, onClose = { drawerOpen = false }, onLongPress = { menu = MenuTarget(it, fromDock = false) })
+            AppDrawer(
+                drawerApps, repo,
+                onClose = { drawerOpen = false },
+                onLongPress = { app ->
+                    menu = MenuTarget(app, if (layout.isPlaced(app.key)) MenuPlacement.OnHome else MenuPlacement.NotOnHome, null)
+                },
+            )
+        }
+        if (openFolder != null) {
+            val entries = openFolder.keys.mapNotNull { byKey[it] }.filter { it.key !in hiddenKeys }
+            FolderView(
+                name = folderName,
+                onNameChange = { folderName = it },
+                entries = entries,
+                repo = repo,
+                onMenu = { app -> menu = MenuTarget(app, MenuPlacement.InFolder, openFolder.id) },
+                onClose = { closeFolder() },
+            )
         }
         menu?.let { target ->
             val app = target.app
-            val onHome = homeList.any { it.key == app.key }
-            val placement = when {
-                target.fromDock -> MenuPlacement.Dock
-                onHome -> MenuPlacement.OnHome
-                else -> MenuPlacement.NotOnHome
-            }
             val pkgUri = Uri.fromParts("package", app.component.packageName, null)
             AppMenu(
                 app = app,
-                placement = placement,
+                placement = target.placement,
                 onToggleHome = {
-                    val current = homeList.map { it.key }
-                    onSetHomeKeys(if (onHome) current - app.key else current + app.key)
+                    val next = when (target.placement) {
+                        MenuPlacement.InFolder -> layout.removeFromFolder(target.folderId.orEmpty(), app.key)
+                        MenuPlacement.OnHome -> layout.unplace(app.key)
+                        MenuPlacement.NotOnHome -> layout.addApp(app.key)
+                        MenuPlacement.Dock -> layout
+                    }
+                    onSetLayout(next)
                     menu = null
                 },
                 onInfo = {
@@ -179,17 +282,61 @@ fun HomeScreen(
                 onDismiss = { menu = null },
             )
         }
+        // «Призрак» перетаскиваемого значка; позиция читается в фазе layout, без перекомпозиции на каждый кадр.
+        drag.ghost?.let { ghost ->
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(
+                            (drag.pointer.x - origin.x - ghostHalfPx).roundToInt(),
+                            (drag.pointer.y - origin.y - ghostHalfPx).roundToInt(),
+                        )
+                    }
+                    .size(60.dp)
+                    .graphicsLayer { scaleX = 1.15f; scaleY = 1.15f },
+            ) { ghost() }
+        }
     }
 }
 
 @Composable
-private fun AppPage(apps: List<AppEntry>, repo: AppRepository, onLongClick: (AppEntry) -> Unit) {
+private fun AppPage(
+    items: List<HomeItem>,
+    byKey: Map<String, AppEntry>,
+    hiddenKeys: Set<String>,
+    repo: AppRepository,
+    drag: DragController,
+    hover: DropTarget?,
+    onMenu: (AppEntry) -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onEmptyLongPress: () -> Unit,
+) {
     Column(Modifier.fillMaxSize()) {
         repeat(ROWS) { r ->
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 repeat(COLUMNS) { c ->
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        apps.getOrNull(r * COLUMNS + c)?.let { AppCell(it, repo, showLabel = true, onLongClick = onLongClick) }
+                    val item = items.getOrNull(r * COLUMNS + c)
+                    // Долгое нажатие на пустое место открывает настройки; на занятых ячейках его обрабатывает сам значок.
+                    val emptyGesture = if (item == null) {
+                        Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onEmptyLongPress() }) }
+                    } else Modifier
+                    Box(Modifier.weight(1f).fillMaxHeight().then(emptyGesture), contentAlignment = Alignment.Center) {
+                        if (item != null) {
+                            val insertSide = (hover as? DropTarget.Insert)?.takeIf { it.anchorId == item.id }?.let { if (it.after) 1 else -1 } ?: 0
+                            val highlight = (hover as? DropTarget.Merge)?.targetId == item.id
+                            when (item) {
+                                is AppItem -> byKey[item.key]?.let {
+                                    AppCell(
+                                        it, repo, showLabel = true, onMenu = onMenu, drag = drag,
+                                        source = DragSource.Home, boundsKey = "h:${item.id}", insertSide = insertSide, highlight = highlight,
+                                    )
+                                }
+                                is FolderItem -> {
+                                    val entries = item.keys.mapNotNull { byKey[it] }.filter { it.key !in hiddenKeys }
+                                    FolderCell(item, entries, repo, drag, onOpen = { onOpenFolder(item.id) }, insertSide = insertSide, highlight = highlight)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -198,52 +345,15 @@ private fun AppPage(apps: List<AppEntry>, repo: AppRepository, onLongClick: (App
 }
 
 @Composable
-private fun Dock(apps: List<AppEntry>, repo: AppRepository, modifier: Modifier = Modifier, onLongClick: (AppEntry) -> Unit) {
-    StylePanel(modifier.fillMaxWidth(), corner = 32.dp) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            apps.take(COLUMNS).forEach { AppCell(it, repo, showLabel = false, onLongClick = onLongClick) }
-        }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun AppCell(
-    app: AppEntry,
-    repo: AppRepository,
-    showLabel: Boolean,
-    labelColor: Color = Color.White,
-    onLaunched: () -> Unit = {},
-    onLongClick: ((AppEntry) -> Unit)? = null,
-) {
-    Column(
-        Modifier
-            .combinedClickable(
-                role = Role.Button,
-                onLongClickLabel = stringResource(R.string.menu_info),
-                onLongClick = onLongClick?.let { handler -> { handler(app) } },
-                onClick = { repo.launch(app); onLaunched() },
-            )
-            .padding(4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun Dock(apps: List<AppEntry>, repo: AppRepository, drag: DragController, modifier: Modifier = Modifier) {
+    StylePanel(
+        modifier.fillMaxWidth().onGloballyPositioned { drag.dockPanel = it.boundsInRoot() },
+        corner = 32.dp,
     ) {
-        val icon by produceState<ImageBitmap?>(null, app.key) { value = repo.icon(app) }
-        StylePanel(corner = 30.dp, reliefInset = 4.dp, reliefDepth = 4.dp, modifier = Modifier.size(60.dp)) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            apps.take(HomeLayout.DOCK_SIZE).forEach { app ->
+                AppCell(app, repo, showLabel = false, drag = drag, source = DragSource.Dock, boundsKey = "d:${app.key}")
             }
-        }
-        if (showLabel) {
-            Text(
-                app.label,
-                style = if (labelColor == Color.White) LabelStyle else LabelStyle.copy(color = labelColor, shadow = null),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp).widthIn(max = 72.dp),
-            )
-        } else {
-            // В доке подписи нет, но TalkBack должен её читать.
-            Text(app.label, modifier = Modifier.size(0.dp), color = Color.Transparent, fontSize = 1.sp)
         }
     }
 }

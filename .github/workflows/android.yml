@@ -21,6 +21,9 @@ jobs:
         with:
           gradle-version: 9.3.1
 
+      - name: Unit tests
+        run: gradle :app:testDebugUnitTest --stacktrace
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --stacktrace
 

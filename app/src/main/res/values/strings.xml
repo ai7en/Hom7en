@@ -26,4 +26,6 @@
     <string name="menu_remove_home">Убрать с рабочего стола</string>
     <string name="hidden_title">Скрытые приложения</string>
     <string name="unhide">Показать</string>
+    <string name="folder_default">Папка</string>
+    <string name="menu_remove_folder">Убрать из папки</string>
 </resources>

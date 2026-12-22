@@ -29,7 +29,7 @@ class HomeActivity : ComponentActivity() {
         val apps = (application as Hom7enApp).apps
         setContent {
             val style by settings.style.collectAsStateWithLifecycle(HomeStyle.SoftGlass)
-            val homeKeys by settings.homeKeys.collectAsStateWithLifecycle(null)
+            val saved by settings.layout.collectAsStateWithLifecycle(null)
             val hidden by settings.hiddenKeys.collectAsStateWithLifecycle(emptySet())
             val scope = rememberCoroutineScope()
             // Пока Hom7en главный, «Назад» ничего не закрывает; в режиме пробы — закрывает как обычное окно.
@@ -37,8 +37,8 @@ class HomeActivity : ComponentActivity() {
             Hom7enTheme(style) {
                 Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     HomeScreen(
-                        apps, homeKeys, hidden,
-                        onSetHomeKeys = { keys -> scope.launch { settings.setHomeKeys(keys) } },
+                        apps, saved, hidden,
+                        onSetLayout = { layout -> scope.launch { settings.setLayout(layout) } },
                         onHide = { key -> scope.launch { settings.setHiddenKeys(hidden + key) } },
                         onOpenSetup = { startActivity(Intent(this@HomeActivity, SetupActivity::class.java)) },
                     )
