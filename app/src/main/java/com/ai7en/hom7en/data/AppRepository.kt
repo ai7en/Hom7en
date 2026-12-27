@@ -61,7 +61,8 @@ data class AppsState(val apps: List<AppEntry> = emptyList(), val dock: List<AppE
 private const val THEMED_PLATE = 0xFF2B2F3A.toInt()
 private const val THEMED_GLYPH = 0xFFE8EAF6.toInt()
 
-class AppRepository(private val context: Context) {
+/** autoLoad = false нужен только тестам: они подставляют свой список приложений. */
+class AppRepository(private val context: Context, autoLoad: Boolean = true) {
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val density = context.resources.displayMetrics.density
@@ -89,8 +90,14 @@ class AppRepository(private val context: Context) {
     }
 
     init {
-        launcherApps.registerCallback(callback)
-        refresh()
+        if (autoLoad) {
+            launcherApps.registerCallback(callback)
+            refresh()
+        }
+    }
+
+    internal fun replaceStateForTest(state: AppsState) {
+        _state.value = state
     }
 
     fun refresh() {

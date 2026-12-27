@@ -98,19 +98,23 @@ internal fun CellFrame(
     val gesture = if (drag != null && dragId != null) {
         Modifier
             .pointerInput(dragId, drag) {
-                var moved = 0f
+                // Смещение от точки нажатия, а не длина пути: дрожание пальца не должно считаться перетаскиванием.
+                var total = Offset.Zero
+                var moved = false
                 detectDragGesturesAfterLongPress(
                     onDragStart = { offset ->
-                        moved = 0f
+                        total = Offset.Zero
+                        moved = false
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         drag.start(dragId, source, { currentTile() }, holder.rect.topLeft + offset)
                     },
                     onDrag = { change, amount ->
                         change.consume()
-                        moved += amount.getDistance()
+                        total += amount
+                        if (total.getDistance() > slop * 2) moved = true
                         drag.move(amount)
                     },
-                    onDragEnd = { drag.end(moved > slop) },
+                    onDragEnd = { drag.end(moved) },
                     onDragCancel = { drag.cancel() },
                 )
             }
