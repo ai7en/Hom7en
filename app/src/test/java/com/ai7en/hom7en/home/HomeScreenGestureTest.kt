@@ -112,10 +112,8 @@ class HomeScreenGestureTest {
 
     @Test fun dragFromDockToHome() {
         setUp()
-        val dock = compose.onNodeWithText("Dock", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
         val node = compose.onNodeWithText("Dock", useUnmergedTree = true).fetchSemanticsNode()
-        println("DIAG dock node=${node.boundsInRoot} parent=${node.parent?.boundsInRoot} root=${compose.onRoot().fetchSemanticsNode().boundsInRoot}")
-        dragFromTo(Offset(dock.x, dock.y - 30f), Offset(350f, 400f))
+        dragFromTo(node.parent!!.boundsInRoot.center, Offset(350f, 400f))
         assertTrue("items=${items()} dock=${saved.layout!!.dock}", "Dock" in items())
     }
 }
