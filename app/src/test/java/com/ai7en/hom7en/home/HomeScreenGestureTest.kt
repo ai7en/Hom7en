@@ -53,12 +53,12 @@ class HomeScreenGestureTest {
 
     private var saved by mutableStateOf(SavedLayout(HomeLayout(listOf(AppItem("Alpha"), AppItem("Beta")), listOf("Dock"))))
 
-    private fun setUp() {
+    private fun setUp(names: List<String> = listOf("Alpha", "Beta", "Dock")) {
         val repo = AppRepository(ApplicationProvider.getApplicationContext(), autoLoad = false)
-        val apps = listOf("Alpha", "Beta", "Dock").map {
+        val apps = names.map {
             AppEntry(key = it, label = it, component = ComponentName("p.$it", "p.$it.Main"), user = Process.myUserHandle())
         }
-        repo.replaceStateForTest(AppsState(apps, emptyList()))
+        repo.replaceStateForTest(AppsState(apps, apps.filter { it.key == "Dock" }))
         compose.setContent {
             Hom7enTheme(HomeStyle.SoftGlass) {
                 HomeScreen(
@@ -115,5 +115,27 @@ class HomeScreenGestureTest {
         val node = compose.onNodeWithText("Dock", useUnmergedTree = true).fetchSemanticsNode()
         dragFromTo(node.parent!!.boundsInRoot.center, Offset(350f, 400f))
         assertTrue("items=${items()} dock=${saved.layout!!.dock}", "Dock" in items())
+    }
+
+    /** Как на телефоне сразу после установки: раскладка ещё не сохранена, первая страница забита. */
+    @Test fun reorderOnFullDefaultPage() {
+        saved = SavedLayout(null)
+        val names = (10..34).map { "App$it" }
+        setUp(names)
+        val target = center("App13")
+        dragFromTo(center("App10"), Offset(target.x + 35f, target.y))
+        assertEquals(listOf("App11", "App12", "App13", "App10"), items().take(4))
+    }
+
+    @Test fun dragFromDrawerToHome() {
+        setUp(listOf("Alpha", "Beta", "Gamma", "Dock"))
+        compose.onRoot().performTouchInput {
+            down(Offset(200f, 600f))
+            repeat(10) { moveBy(Offset(0f, -30f)) }
+            up()
+        }
+        compose.waitForIdle()
+        dragFromTo(center("Gamma"), Offset(350f, 400f))
+        assertTrue("items=${items()}", "Gamma" in items())
     }
 }
