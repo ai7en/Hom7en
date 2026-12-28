@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.ai7en.hom7en.data.DragSource
 import com.ai7en.hom7en.data.DropTarget
+import com.ai7en.hom7en.data.EmptyItem
 import com.ai7en.hom7en.data.HomeItem
 import com.ai7en.hom7en.data.HomeLayout
 
@@ -76,7 +77,6 @@ internal fun resolveDrop(
     columns: Int,
     rows: Int,
 ): DropTarget? {
-    println("DIAG p=$p dragged=$draggedId page=$page pager=${drag.pagerRect} " + visible.take(5).joinToString { "${it.id}:${drag.bounds["h:${it.id}"]}" })
     drag.dockPanel?.let { r ->
         if (r.contains(p)) {
             if (draggedIsFolder) return null
@@ -84,20 +84,20 @@ internal fun resolveDrop(
             return DropTarget.Dock(slot.coerceAtMost(dockCount))
         }
     }
-    for (item in visible) {
-        if (item.id == draggedId) continue
-        val r = drag.bounds["h:${item.id}"] ?: continue
-        if (!r.contains(p)) continue
-        val core = Rect(r.left + r.width * CORE_FRACTION, r.top + r.height * CORE_FRACTION, r.right - r.width * CORE_FRACTION, r.bottom - r.height * CORE_FRACTION)
-        return if (!draggedIsFolder && core.contains(p)) DropTarget.Merge(item.id)
-        else DropTarget.Insert(item.id, after = p.x > r.center.x)
+    // Цель — вся клетка сетки, а не только сам значок: бросок в промежуток не должен пропадать.
+    val r = drag.pagerRect ?: return null
+    if (!r.contains(p)) return null
+    val col = (((p.x - r.left) / r.width) * columns).toInt().coerceIn(0, columns - 1)
+    val row = (((p.y - r.top) / r.height) * rows).toInt().coerceIn(0, rows - 1)
+    val index = page * pageSize + row * columns + col
+    val item = visible.getOrNull(index)
+    if (item == null || item == EmptyItem) return DropTarget.Slot(index)
+    if (item.id == draggedId) return null
+    val icon = drag.bounds["h:${item.id}"]
+    if (!draggedIsFolder && icon != null) {
+        val core = Rect(icon.left + icon.width * CORE_FRACTION, icon.top + icon.height * CORE_FRACTION, icon.right - icon.width * CORE_FRACTION, icon.bottom - icon.height * CORE_FRACTION)
+        if (core.contains(p)) return DropTarget.Merge(item.id)
     }
-    drag.pagerRect?.let { r ->
-        if (r.contains(p)) {
-            val col = (((p.x - r.left) / r.width) * columns).toInt().coerceIn(0, columns - 1)
-            val row = (((p.y - r.top) / r.height) * rows).toInt().coerceIn(0, rows - 1)
-            return DropTarget.Slot(page * pageSize + row * columns + col)
-        }
-    }
-    return null
+    val cellCenterX = r.left + r.width / columns * (col + 0.5f)
+    return DropTarget.Insert(item.id, after = p.x > cellCenterX)
 }

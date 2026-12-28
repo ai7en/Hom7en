@@ -138,4 +138,13 @@ class HomeScreenGestureTest {
         dragFromTo(center("Gamma"), Offset(350f, 400f))
         assertTrue("items=${items()}", "Gamma" in items())
     }
+
+    @Test fun secondDragAfterReorderStillWorks() {
+        setUp(listOf("Alpha", "Beta", "Gamma", "Dock"))
+        saved = SavedLayout(HomeLayout(listOf(AppItem("Alpha"), AppItem("Beta"), AppItem("Gamma")), emptyList()))
+        compose.waitForIdle()
+        dragFromTo(center("Alpha"), Offset(350f, 400f))
+        dragFromTo(center("Gamma"), center("Beta"))
+        assertEquals(listOf("Beta", "Gamma"), saved.layout!!.items.filterIsInstance<FolderItem>().single().keys)
+    }
 }

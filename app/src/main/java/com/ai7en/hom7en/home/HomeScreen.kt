@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -358,7 +359,8 @@ private fun AppPage(
                         Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onEmptyLongPress() }) }
                     } else Modifier
                     Box(Modifier.weight(1f).fillMaxHeight().then(emptyGesture), contentAlignment = Alignment.Center) {
-                        if (item != null) {
+                        // key: после перестановки ячейка должна заново сообщить свои координаты.
+                        if (item != null) key(item.id) {
                             val insertSide = (hover as? DropTarget.Insert)?.takeIf { it.anchorId == item.id }?.let { if (it.after) 1 else -1 } ?: 0
                             val highlight = (hover as? DropTarget.Merge)?.targetId == item.id
                             when (item) {
@@ -390,7 +392,9 @@ private fun Dock(apps: List<AppEntry>, repo: AppRepository, drag: DragController
     ) {
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             apps.take(HomeLayout.DOCK_SIZE).forEach { app ->
-                AppCell(app, repo, showLabel = false, drag = drag, source = DragSource.Dock, boundsKey = "d:${app.key}")
+                key(app.key) {
+                    AppCell(app, repo, showLabel = false, drag = drag, source = DragSource.Dock, boundsKey = "d:${app.key}")
+                }
             }
         }
     }
