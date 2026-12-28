@@ -76,6 +76,7 @@ internal fun resolveDrop(
     columns: Int,
     rows: Int,
 ): DropTarget? {
+    println("DIAG p=$p dragged=$draggedId page=$page pager=${drag.pagerRect} " + visible.take(5).joinToString { "${it.id}:${drag.bounds["h:${it.id}"]}" })
     drag.dockPanel?.let { r ->
         if (r.contains(p)) {
             if (draggedIsFolder) return null
